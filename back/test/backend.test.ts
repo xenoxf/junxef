@@ -55,6 +55,7 @@ describe("authentication", () => {
     const cache = new InMemoryCache();
     const auth = new AuthService(cache, mailer, config);
     const guest = await auth.createGuest();
+    expect(await auth.validateGuest(guest.id)).not.toBeNull();
 
     await cache.set(`conversations:user:${guest.id}`, JSON.stringify(["conv-1"]));
     await cache.set(

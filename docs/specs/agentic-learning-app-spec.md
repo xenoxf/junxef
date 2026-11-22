@@ -34,7 +34,7 @@ Event-sourced. `revision` monotónica; cada `WorldDelta` se aplica de forma ató
 
 ## API Contracts
 
-Base: `/api/v1`. Auth: sesión de usuario en cookie `httpOnly` con CSRF por doble envío. Rutas públicas: landing, `/auth/*` y health; el resto exige sesión válida.
+Base: `/api/v1`. La app es app-first: se abre en modo invitado con cookie `junxef_guest`. Auth: sesión de usuario en cookie `httpOnly` con CSRF por doble envío. Rutas públicas: `/auth/*` y health; el resto exige sesión de usuario o invitado. Al crear cuenta, `claimGuest` transfiere conversaciones y mundos del invitado.
 
 | Método | Ruta | Descripción | Éxito |
 |---|---|---|---|

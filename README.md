@@ -49,7 +49,9 @@ docker compose up --build
 
 Ver `.env.example`. Sin `OPENROUTER_API_KEY` se usa un agente local determinista para desarrollo. Sin keys de TTS la narración cae a Web Speech en el navegador. Con ambas keys de ElevenLabs y Cartesia, ElevenLabs es primario y Cartesia failover.
 
-## Autentificación y seguridad
+## Entrada al producto y autentificación
+
+La app abre directamente en el espacio de trabajo **como invitado**, sin pantalla de presentación. Puedes pedir una lección de inmediato. Al crear cuenta, todo lo hecho como invitado se transfiere automáticamente a esa cuenta (`claimGuest`).
 
 - Cuentas con correo y contraseña hasheada con **scrypt** (salt aleatorio).
 - Sesiones **opacas en cookies httpOnly / SameSite=Lax / Secure en producción**, con TTL deslizante de 30 días y revocación individual.

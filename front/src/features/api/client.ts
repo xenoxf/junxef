@@ -60,6 +60,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const authApi = {
+  guest: () => request<{ guestId: string }>("/auth/guest", { method: "POST", body: "{}" }),
   me: () => request<{ user: User }>("/auth/me"),
   register: (email: string, password: string, name?: string) =>
     request<{ user: User }>("/auth/register", {

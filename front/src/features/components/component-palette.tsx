@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { listComponents, type ComponentSummary } from "../api/client";
+import { useAppStore } from "../../store/useAppStore";
 
 interface Props {
   onPick: (name: string) => void;
@@ -9,7 +10,10 @@ export function ComponentPalette({ onPick }: Props) {
   const [components, setComponents] = useState<ComponentSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  const authChecked = useAppStore((state) => state.authChecked);
+
   useEffect(() => {
+    if (!authChecked) return;
     let active = true;
     listComponents()
       .then((items) => {
@@ -21,7 +25,7 @@ export function ComponentPalette({ onPick }: Props) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authChecked]);
 
   return (
     <div className="palette">

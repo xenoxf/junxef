@@ -95,20 +95,22 @@ export class AuthController {
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ) {
-    await this.auth.revokeSession(request.authSessionId!);
+    if (request.authSessionId) await this.auth.revokeSession(request.authSessionId);
     response.clearCookie(SESSION_COOKIE, { path: "/" });
+    response.clearCookie(GUEST_COOKIE, { path: "/" });
     response.clearCookie(CSRF_COOKIE, { path: "/" });
     return { ok: true };
   }
 
   @Get("me")
   me(@Req() request: AuthenticatedRequest) {
-    return { user: request.authUser };
+    return { user: request.authUser ?? null };
   }
 
   @Get("sessions")
   async sessions(@Req() request: AuthenticatedRequest) {
-    return { sessions: await this.auth.listSessions(request.authUser!.id) };
+    if (!request.authUser) return { sessions: [] };
+    return { sessions: await this.auth.listSessions(request.authUser.id) };
   }
 
   @Delete("sessions/:id")
@@ -116,7 +118,8 @@ export class AuthController {
     @Param("id") id: string,
     @Req() request: AuthenticatedRequest,
   ) {
-    const sessions = await this.auth.listSessions(request.authUser!.id);
+    if (!request.authUser) throw new ForbiddenException("Inicia sesión para gestionar tus sesiones");
+    const sessions = await this.auth.listSessions(request.authUser.id);
     if (!sessions.some((session) => session.id === id)) {
       throw new ForbiddenException("No puedes cerrar esa sesión");
     }
