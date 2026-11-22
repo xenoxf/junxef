@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Vec2Schema, TransformSchema } from "./geometry.js";
+import { Vec2Schema, TransformSchema, KeyframeSchema } from "./geometry.js";
 import {
   DesignToneSchema,
   EmphasisSchema,
@@ -70,6 +70,13 @@ export interface Entity {
     role?: string;
     agentNote?: string;
     component?: ComponentName;
+    animations?: Array<{
+      part?: string;
+      property: "x" | "y" | "rotation" | "scaleX" | "scaleY" | "opacity";
+      keyframes: Array<{ t: number; value: number; easing?: string }>;
+      durationMs: number;
+      loop?: boolean;
+    }>;
   };
 }
 
@@ -90,6 +97,19 @@ export const EntitySchema: z.ZodType<Entity> = z.lazy(() =>
         role: z.string().optional(),
         agentNote: z.string().optional(),
         component: ComponentNameSchema.optional(),
+        animations: z
+          .array(
+            z
+              .object({
+                part: z.string().optional(),
+                property: z.enum(["x", "y", "rotation", "scaleX", "scaleY", "opacity"]),
+                keyframes: z.array(KeyframeSchema),
+                durationMs: z.number().positive(),
+                loop: z.boolean().optional(),
+              })
+              .strict(),
+          )
+          .optional(),
       })
       .strict()
       .optional(),

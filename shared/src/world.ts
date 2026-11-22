@@ -53,6 +53,7 @@ export const TimelineSchema = z
     rate: z.number().positive(),
     playing: z.boolean(),
     durationMs: z.number().nonnegative(),
+    loop: z.boolean().optional(),
   })
   .strict();
 export type Timeline = z.infer<typeof TimelineSchema>;
@@ -76,6 +77,7 @@ export const WorldSchema = z
     renderer: RendererSchema,
     layers: z.array(z.string()),
     entities: z.record(z.string(), EntitySchema),
+    bindings: z.array(ComponentBindingSchema).optional(),
     timeline: TimelineSchema,
     narration: z.array(NarrationSegmentSchema),
   })
