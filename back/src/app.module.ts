@@ -4,6 +4,7 @@ import configuration from "./config/configuration";
 import { HealthModule } from "./modules/health/health.module";
 import { SessionModule } from "./modules/session/session.module";
 import { WorldModule } from "./modules/world/world.module";
+import { ComponentsModule } from "./modules/components/components.module";
 import { PostgresModule } from "./infrastructure/postgres/postgres.module";
 import { RedisModule } from "./infrastructure/redis/redis.module";
 
@@ -19,6 +20,7 @@ import { RedisModule } from "./infrastructure/redis/redis.module";
     HealthModule,
     SessionModule,
     WorldModule,
+    ComponentsModule,
   ],
 })
 export class AppModule {}
