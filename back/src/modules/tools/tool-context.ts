@@ -1,5 +1,6 @@
 import type {
   AgentMode,
+  JsonValue,
   World,
   WorldOp,
 } from "@junxef/shared";
@@ -25,5 +26,5 @@ export interface ToolExecutionResult {
   data?: Record<string, unknown>;
   warnings?: string[];
   /** Signals a control-flow change handled by the agent loop. */
-  control?: { kind: "branch" | "rewind" | "done" | "snapshot"; value?: unknown };
+  control?: { kind: "branch" | "rewind" | "done" | "snapshot"; value?: JsonValue };
 }

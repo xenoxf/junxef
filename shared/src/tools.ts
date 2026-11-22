@@ -97,12 +97,21 @@ export type ToolCall = z.infer<typeof ToolCallSchema>;
 
 export const ToolErrorSchema = z.object({ code: z.string(), message: z.string() }).strict();
 
+export const ToolControlSchema = z
+  .object({
+    kind: z.enum(["branch", "rewind", "done", "snapshot"]),
+    value: JsonValueSchema.optional(),
+  })
+  .strict();
+export type ToolControl = z.infer<typeof ToolControlSchema>;
+
 export const ToolResultSchema = z
   .object({
     callId: z.string(),
     ok: z.boolean(),
     data: JsonValueSchema.optional(),
     error: ToolErrorSchema.optional(),
+    control: ToolControlSchema.optional(),
     revision: z.number().int().nonnegative().optional(),
   })
   .strict();

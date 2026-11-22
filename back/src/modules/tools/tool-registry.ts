@@ -147,6 +147,7 @@ export class ToolRegistry {
         callId: input.callId,
         ok: true,
         data: json(result.data ?? {}),
+        ...(result.control ? { control: result.control } : {}),
         revision: ctx.world.revision + 1,
       };
     } catch (error) {
