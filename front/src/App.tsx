@@ -55,12 +55,22 @@ export function App() {
   }, [navigate, store]);
 
   useEffect(() => {
-    if (!stageHost.current) return;
-    const instance = createStage("svg");
-    instance.mount(stageHost.current);
-    stage.current = instance;
+    let cancelled = false;
+    let instance: Stage | null = null;
+    void createStage("svg").then((created) => {
+      if (cancelled) {
+        created.destroy();
+        return;
+      }
+      instance = created;
+      stage.current = created;
+      if (stageHost.current) created.mount(stageHost.current);
+      const world = useAppStore.getState().world;
+      if (world) created.render(world);
+    });
     return () => {
-      instance.destroy();
+      cancelled = true;
+      instance?.destroy();
       stage.current = null;
     };
   }, []);
