@@ -23,7 +23,21 @@ const MODE_SEQUENCE: AgentMode[] = [
   "narrating",
   "reviewing",
 ];
-const MAX_STEPS = 12;
+const MAX_STEPS = 8;
+const KEEP_RECENT_MESSAGES = 8;
+
+/**
+ * Older tool results are the biggest token sink. Keep their structure (the
+ * provider needs assistant/tool pairs) but shrink their payload.
+ */
+export function compactMessages(messages: LlmMessage[]): LlmMessage[] {
+  if (messages.length <= KEEP_RECENT_MESSAGES + 2) return messages;
+  const cutoff = messages.length - KEEP_RECENT_MESSAGES;
+  return messages.map((message, index) => {
+    if (index >= cutoff || typeof message.content !== "string") return message;
+    return { ...message, content: message.content.slice(0, 180) };
+  });
+}
 
 const SYSTEM_PROMPT = `Eres un profesor visual. Tu trabajo es enseñar cualquier tema creando y manipulando una escena animada.
 
@@ -112,9 +126,10 @@ export class AgentRunner {
       try {
         response = await this.llm.act({
           model,
-          messages,
+          messages: compactMessages(messages),
           tools: this.tools.definitionsForMode(mode),
           temperature: 0.6,
+          maxTokens: 900,
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

@@ -7,7 +7,7 @@ import { InMemoryEventStream } from "../src/infrastructure/events/memory-stream"
 import { WorldRuntime } from "../src/modules/world/world-runtime";
 import { ComponentRegistry } from "../src/modules/components/component-registry";
 import { ToolRegistry } from "../src/modules/tools/tool-registry";
-import { AgentRunner } from "../src/modules/agent/agent-runner";
+import { AgentRunner, compactMessages } from "../src/modules/agent/agent-runner";
 
 const config = {
   get: (key: string, fallback?: string) =>
@@ -26,6 +26,26 @@ const makeRunner = (llm: LlmPort) => {
     cache,
   };
 };
+
+describe("token budget", () => {
+  it("caps the number of tools sent on each building turn", () => {
+    const definitions = new ToolRegistry().definitionsForMode("building");
+    expect(definitions.length).toBeLessThanOrEqual(20);
+  });
+
+  it("compacts only old tool payloads", () => {
+    const messages: Array<{ role: "user" | "assistant"; content: string }> = [
+      { role: "user", content: "x".repeat(500) },
+      ...Array.from({ length: 12 }, (_, index) => ({
+        role: (index % 2 === 0 ? "assistant" : "user") as "assistant" | "user",
+        content: `mensaje-${index}-` + "y".repeat(300),
+      })),
+    ];
+    const compacted = compactMessages(messages as never);
+    expect(compacted[0]?.content.length).toBe(180);
+    expect(compacted.at(-1)?.content.length).toBeGreaterThan(180);
+  });
+});
 
 describe("agent runner", () => {
   it("runs a complete lesson with the local mock agent", async () => {
