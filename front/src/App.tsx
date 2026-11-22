@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-  createConversation,
-  createSession,
+  authApi,
+  conversationsApi,
   getWorld,
-  sendMessage,
   subscribeToEvents,
   uploadSnapshot,
+  type UserSession,
 } from "./features/api/client";
-import { ComponentPalette } from "./features/components/component-palette";
 import { createStage } from "./features/scene/create-stage";
 import type { Stage } from "./features/scene/stage";
 import { AudioScheduler, speakWithBrowser } from "./features/narration/audio-scheduler";
+import { ComponentPalette } from "./features/components/component-palette";
 import { useAppStore } from "./store/useAppStore";
 import "./styles.css";
 
@@ -21,12 +22,37 @@ const SUGGESTIONS = [
 ];
 
 export function App() {
+  const navigate = useNavigate();
   const store = useAppStore();
   const stageHost = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const scheduler = useRef<AudioScheduler | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sessions, setSessions] = useState<UserSession[]>([]);
+  const [showSessions, setShowSessions] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const boot = async () => {
+      try {
+        const { user } = await authApi.me();
+        if (!active) return;
+        store.setUser(user);
+        const conversations = await conversationsApi.list();
+        if (active) store.setConversations(conversations);
+      } catch {
+        if (active) {
+          store.setAuthChecked(true);
+          navigate("/login", { replace: true });
+        }
+      }
+    };
+    void boot();
+    return () => {
+      active = false;
+    };
+  }, [navigate, store]);
 
   useEffect(() => {
     if (!stageHost.current) return;
@@ -48,14 +74,21 @@ export function App() {
   }, [store.rate]);
 
   const ensureConversation = useCallback(async () => {
-    if (store.sessionId && store.conversationId) {
-      return { sessionId: store.sessionId, conversationId: store.conversationId };
-    }
-    const session = await createSession();
-    const conversation = await createConversation(session.id, "Lección");
-    store.setSession(session.id, conversation.id);
-    return { sessionId: session.id, conversationId: conversation.id };
+    if (store.conversationId) return store.conversationId;
+    const conversation = await conversationsApi.create("Nueva lección");
+    store.setConversations([conversation, ...store.conversations]);
+    store.setConversation(conversation.id);
+    return conversation.id;
   }, [store]);
+
+  const openConversation = useCallback(
+    async (id: string) => {
+      store.setConversation(id);
+      const world = await getWorld(id);
+      if (world) store.setWorld(world);
+    },
+    [store],
+  );
 
   const launch = useCallback(
     async (text: string) => {
@@ -63,13 +96,11 @@ export function App() {
       setBusy(true);
       store.setError(null);
       try {
-        const { conversationId } = await ensureConversation();
-        const result = await sendMessage(conversationId, text);
+        const conversationId = await ensureConversation();
+        const result = await conversationsApi.send(conversationId, text);
         store.setRun(result.runId);
-        setInput("");
 
-        const disconnect = scheduler.current?.disconnect();
-        void disconnect;
+        scheduler.current?.disconnect();
         const audio = new AudioScheduler(
           (fallbackText) => speakWithBrowser(fallbackText, store.rate),
           () => store.rate,
@@ -103,7 +134,24 @@ export function App() {
     [busy, ensureConversation, store],
   );
 
-  const capture = async (): Promise<void> => {
+  const logout = async () => {
+    try {
+      await authApi.logout();
+    } finally {
+      store.reset();
+      navigate("/", { replace: true });
+    }
+  };
+
+  const toggleSessions = async () => {
+    if (!showSessions) {
+      const result = await authApi.sessions();
+      setSessions(result.sessions);
+    }
+    setShowSessions(!showSessions);
+  };
+
+  const capture = async () => {
     if (!store.world) return;
     const dataUrl = await stage.current?.capture();
     if (!dataUrl) return;
@@ -120,28 +168,61 @@ export function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">junxef</div>
-        <div className="tagline">aprende viendo, no leyendo</div>
-        <div className="status">{store.status}</div>
+        <span className="brand">junxef</span>
+        <span className="tagline">aprende viendo, no leyendo</span>
+        <span className="user-chip">{store.user?.name ?? store.user?.email}</span>
+        <button className="topbar-button" onClick={() => void toggleSessions()}>Sesiones</button>
+        <button className="topbar-button" onClick={() => void logout()}>Salir</button>
       </header>
+
+      {showSessions && (
+        <div className="sessions-panel">
+          <strong>Sesiones activas</strong>
+          {sessions.map((session) => (
+            <div key={session.id}>
+              <span>{new Date(session.createdAt).toLocaleString()}</span>
+              {session.id !== undefined && (
+                <button
+                  onClick={async () => {
+                    await authApi.revokeSession(session.id);
+                    setSessions((current) => current.filter((item) => item.id !== session.id));
+                  }}
+                >
+                  Cerrar
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       <main className="layout">
         <section className="chat-panel">
-          <div className="panel-title">Profesor visual</div>
+          <div className="panel-title">Mis lecciones</div>
+          <div className="conversation-list">
+            <button onClick={() => { store.resetSession(); void ensureConversation(); }}>+ Nueva lección</button>
+            {store.conversations.map((conversation) => (
+              <button
+                key={conversation.id}
+                className={conversation.id === store.conversationId ? "active" : ""}
+                onClick={() => void openConversation(conversation.id)}
+              >
+                {conversation.lastGoal ?? "Lección sin título"}
+              </button>
+            ))}
+          </div>
+
           <ComponentPalette
-            onPick={(name) =>
-              void launch(`Usa el componente ${name} para explicar el tema y anime sus partes.`)
-            }
+            onPick={(name) => void launch(`Usa el componente ${name} para explicar el tema y anime sus partes.`)}
           />
+
           <div className="messages">
             {store.events.length === 0 && (
               <div className="empty">
                 <p>¿Qué quieres aprender hoy?</p>
                 <div className="suggestions">
                   {SUGGESTIONS.map((suggestion) => (
-                    <button key={suggestion} onClick={() => void launch(suggestion)}>
-                      {suggestion}
-                    </button>
+                    <button key={suggestion} onClick={() => void launch(suggestion)}>{suggestion}</button>
                   ))}
                 </div>
               </div>
@@ -151,9 +232,7 @@ export function App() {
                 <div className="agent-step" key={`${event.index}-${event.call.callId}`}>
                   <span className="mode">{event.mode}</span>
                   <code>{event.call.name}</code>
-                  <span className={event.result.ok ? "ok" : "fail"}>
-                    {event.result.ok ? "✓" : "✗"}
-                  </span>
+                  <span className={event.result.ok ? "ok" : "fail"}>{event.result.ok ? "✓" : "✗"}</span>
                 </div>
               ) : null,
             )}
@@ -173,9 +252,7 @@ export function App() {
               placeholder="Ej: quiero aprender a regatear como Messi…"
               aria-label="Mensaje"
             />
-            <button type="submit" disabled={busy}>
-              {busy ? "…" : "Enviar"}
-            </button>
+            <button type="submit" disabled={busy}>{busy ? "…" : "Enviar"}</button>
           </form>
         </section>
 
@@ -183,15 +260,8 @@ export function App() {
           <div className="stage-frame" ref={stageHost} />
           <div className="captions">{store.caption}</div>
           <div className="controls">
-            <button onClick={() => store.setRate(store.rate === 1 ? 0.35 : 1)}>
-              Velocidad {store.rate}×
-            </button>
-            <button
-              onClick={() => {
-                store.setRate(0.35);
-                void launch("Repite la lección anterior, pero más despacio y acércate al detalle");
-              }}
-            >
+            <button onClick={() => store.setRate(store.rate === 1 ? 0.35 : 1)}>Velocidad {store.rate}×</button>
+            <button onClick={() => { store.setRate(0.35); void launch("Repite la lección anterior, pero más despacio y acércate al detalle"); }}>
               Repetir despacio
             </button>
             <button onClick={() => void capture()}>Capturar escena</button>
