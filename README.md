@@ -49,6 +49,8 @@ docker compose up --build
 
 Ver `.env.example`. **OpenRouter es la única API externa del producto** y solo se usan modelos gratuitos. El principal es **Free Models Router** (`openrouter/free`), con 3 modelos gratuitos de respaldo.
 
+**Restricción estricta:** el adaptador solo acepta identificadores `openrouter/free` o que terminen en `:free`. Cualquier otro modelo (incluido `openrouter/auto`) se rechaza antes de hacer la llamada.
+
 Ante un **429** el adaptador hace **3 reintentos por modelo con backoff exponencial y jitter**; si sigue fallando, rota al siguiente modelo gratuito (hasta 3 modelos × 3 intentos). Un 429 transitorio no se pierde: se obtiene la respuesta del LLM. Si se agota la cuota diaria de todos los modelos gratuitos, el error se reporta de forma explícita.
 
 La narración se sintetiza **en el navegador** (Web Speech como puente, Kokoro local como mejora); el backend nunca llama a proveedores de voz. Sin `OPENROUTER_API_KEY` se usa un agente local determinista para desarrollo y tests.

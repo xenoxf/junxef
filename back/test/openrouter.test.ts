@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigService } from "@nestjs/config";
-import { OpenRouterAdapter } from "../src/infrastructure/llm/openrouter.adapter";
+import { isFreeModel, OpenRouterAdapter } from "../src/infrastructure/llm/openrouter.adapter";
 
 const config = {
   get: (key: string, fallback?: unknown) => {
@@ -14,6 +14,49 @@ const config = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("OpenRouter adapter", () => {
+  it("only accepts free model identifiers", () => {
+    expect(isFreeModel("openrouter/free")).toBe(true);
+    expect(isFreeModel("nvidia/nemotron-3.5-lightning:free")).toBe(true);
+    expect(isFreeModel("anthropic/claude-sonnet-5.5")).toBe(false);
+    expect(isFreeModel("openrouter/auto")).toBe(false);
+  });
+
+  it("rejects a non-free model before any HTTP call", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      new OpenRouterAdapter(config).act({
+        model: "anthropic/claude-sonnet-5.5",
+        messages: [],
+        tools: [],
+      }),
+    ).rejects.toThrow("Modelo no permitido");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ignores non-free fallback models", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const withPaidFallback = {
+      get: (key: string, fallback?: unknown) => {
+        if (key === "openRouter.apiKey") return "test-key";
+        if (key === "openRouter.fallbackModels") return ["backup:free", "paid-model"];
+        return fallback;
+      },
+    } as unknown as ConfigService;
+
+    await expect(
+      new OpenRouterAdapter(withPaidFallback).act({
+        model: "primary:free",
+        messages: [],
+        tools: [],
+      }),
+    ).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(6); // 2 free models × 3 attempts, paid ignored
+  });
+
   it("maps sanitized tool names back to dotted names", async () => {
     vi.stubGlobal(
       "fetch",

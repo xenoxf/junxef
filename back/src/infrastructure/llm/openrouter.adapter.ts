@@ -26,6 +26,11 @@ interface OpenRouterResponse {
 
 const MAX_MODELS = 3;
 const MAX_ATTEMPTS_PER_MODEL = 3;
+
+/** Only the Free Models Router or an explicit `:free` model may be used. */
+export const isFreeModel = (id: string): boolean =>
+  id === "openrouter/free" || id.endsWith(":free");
+
 const sanitizeToolName = (name: string): string => name.replaceAll(".", "_");
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -53,11 +58,14 @@ export class OpenRouterAdapter implements LlmPort {
       return { ...tool, function: { ...definition, name: safe } };
     });
 
+    if (!isFreeModel(request.model)) {
+      throw new Error(`Modelo no permitido: ${request.model}. Solo se permite openrouter/free o modelos :free`);
+    }
     const fallbacks = this.config.get<string[]>("openRouter.fallbackModels") ?? [];
-    const models = [request.model, ...fallbacks.filter((model) => model !== request.model)].slice(
-      0,
-      MAX_MODELS,
-    );
+    const models = [
+      request.model,
+      ...fallbacks.filter((model) => model !== request.model && isFreeModel(model)),
+    ].slice(0, MAX_MODELS);
     const problems: string[] = [];
 
     for (const model of models) {
