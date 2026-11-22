@@ -37,9 +37,9 @@ export default (): AppConfig => ({
   openRouter: {
     apiKey: process.env.OPENROUTER_API_KEY ?? null,
     baseUrl: process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
-    planningModel: process.env.PLANNING_MODEL ?? "nvidia/nemotron-3-ultra-550b-a55b:free",
-    buildingModel: process.env.BUILDING_MODEL ?? "nvidia/nemotron-3.5-lightning:free",
-    reviewModel: process.env.REVIEW_MODEL ?? "nvidia/nemotron-3.5-super-vl:free",
+    planningModel: process.env.PLANNING_MODEL ?? "openrouter/free",
+    buildingModel: process.env.BUILDING_MODEL ?? "openrouter/free",
+    reviewModel: process.env.REVIEW_MODEL ?? "openrouter/free",
     fallbackModels: (process.env.FALLBACK_MODELS ??
       "recursive/flint-v1.0:free,nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-ultra-550b-a55b:free")
       .split(",")

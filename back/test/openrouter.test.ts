@@ -54,9 +54,10 @@ describe("OpenRouter adapter", () => {
     expect(body.tools[0].function.name).toBe("component_create");
   });
 
-  it("retries the next free model on 429", async () => {
+  it("retries 3 times on 429 before giving up on a model", async () => {
     const fetchMock = vi
       .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 }))
       .mockResolvedValueOnce(
         new Response(
@@ -64,6 +65,21 @@ describe("OpenRouter adapter", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
       );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await new OpenRouterAdapter(config).act({
+      model: "primary:free",
+      messages: [{ role: "user", content: "hola" }],
+      tools: [],
+    });
+    expect(result.text).toBe("ok");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("rotates to the next free model after 3 failed attempts", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const withFallback = {
@@ -74,12 +90,13 @@ describe("OpenRouter adapter", () => {
       },
     } as unknown as ConfigService;
 
-    const result = await new OpenRouterAdapter(withFallback).act({
-      model: "primary:free",
-      messages: [{ role: "user", content: "hola" }],
-      tools: [],
-    });
-    expect(result.text).toBe("ok");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(
+      new OpenRouterAdapter(withFallback).act({
+        model: "primary:free",
+        messages: [{ role: "user", content: "hola" }],
+        tools: [],
+      }),
+    ).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(6); // 3 attempts × 2 models
   });
 });

@@ -24,7 +24,14 @@ interface OpenRouterResponse {
   error?: { message?: string; code?: string | number };
 }
 
+const MAX_MODELS = 3;
+const MAX_ATTEMPTS_PER_MODEL = 3;
 const sanitizeToolName = (name: string): string => name.replaceAll(".", "_");
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** True for transient errors where retrying the model can yield a response. */
+const isRetryable = (status: number): boolean =>
+  status === 408 || status === 429 || status >= 500;
 
 @Injectable()
 export class OpenRouterAdapter implements LlmPort {
@@ -47,93 +54,112 @@ export class OpenRouterAdapter implements LlmPort {
     });
 
     const fallbacks = this.config.get<string[]>("openRouter.fallbackModels") ?? [];
-    const models = [request.model, ...fallbacks.filter((model) => model !== request.model)].slice(0, 3);
-    let lastError = "Sin respuesta del modelo";
+    const models = [request.model, ...fallbacks.filter((model) => model !== request.model)].slice(
+      0,
+      MAX_MODELS,
+    );
+    const problems: string[] = [];
 
     for (const model of models) {
-      try {
-        const response = await fetch(`${baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/xenoxf/junxef",
-            "X-Title": "junxef",
-          },
-          body: JSON.stringify({
-            model,
-            messages: request.messages,
-            tools,
-            tool_choice: "auto",
-            temperature: request.temperature ?? 0.7,
-            max_tokens: request.maxTokens,
-          }),
-          signal: AbortSignal.timeout(90_000),
-        });
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt++) {
+        try {
+          const response = await fetch(`${baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+              "HTTP-Referer": "https://github.com/xenoxf/junxef",
+              "X-Title": "junxef",
+            },
+            body: JSON.stringify({
+              model,
+              messages: request.messages,
+              tools,
+              tool_choice: "auto",
+              temperature: request.temperature ?? 0.7,
+              max_tokens: request.maxTokens,
+            }),
+            signal: AbortSignal.timeout(90_000),
+          });
 
-        if (!response.ok) {
-          const detail = await response.text();
-          lastError = `${model}: ${response.status} ${detail.slice(0, 160)}`;
-          if (response.status === 401 || response.status === 403) break;
-          continue;
-        }
-
-        const data = (await response.json()) as OpenRouterResponse;
-        const message = data.choices?.[0]?.message;
-        if (!message) {
-          lastError = `${model}: respuesta sin mensaje (${JSON.stringify(data.error ?? {}).slice(0, 120)})`;
-          continue;
-        }
-
-        const toolCalls: LlmToolCall[] = (message.tool_calls ?? []).map((call, index) => {
-          let args: Record<string, unknown> = {};
-          try {
-            const parsed = JSON.parse(call.function?.arguments ?? "{}") as unknown;
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-              args = parsed as Record<string, unknown>;
+          if (!response.ok) {
+            const detail = await response.text();
+            const problem = `${model}: ${response.status} ${detail.slice(0, 120)}`;
+            problems.push(problem);
+            if (response.status === 401 || response.status === 403) throw new Error(problem);
+            if (isRetryable(response.status) && attempt < MAX_ATTEMPTS_PER_MODEL) {
+              await sleep(200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 120));
+              continue;
             }
-          } catch {
-            args = {};
+            break; // try the next model
           }
-          const safeName = call.function?.name ?? "unknown";
-          return {
-            id: call.id ?? `call_${index}`,
-            name: nameMap.get(safeName) ?? safeName,
-            args,
-          };
-        });
 
-        const rawAssistantMessage: LlmMessage = {
-          role: "assistant",
-          content: message.content ?? "",
-          ...(toolCalls.length > 0
-            ? {
-                tool_calls: (message.tool_calls ?? []).map((call, index) => ({
-                  id: call.id ?? `call_${index}`,
-                  type: "function" as const,
-                  function: {
-                    name: call.function?.name ?? "unknown",
-                    arguments: call.function?.arguments ?? "{}",
-                  },
-                })),
+          const data = (await response.json()) as OpenRouterResponse;
+          const message = data.choices?.[0]?.message;
+          if (!message) {
+            problems.push(`${model}: respuesta sin mensaje`);
+            break;
+          }
+
+          const toolCalls: LlmToolCall[] = (message.tool_calls ?? []).map((call, index) => {
+            let args: Record<string, unknown> = {};
+            try {
+              const parsed = JSON.parse(call.function?.arguments ?? "{}") as unknown;
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                args = parsed as Record<string, unknown>;
               }
-            : {}),
-        };
+            } catch {
+              args = {};
+            }
+            const safeName = call.function?.name ?? "unknown";
+            return {
+              id: call.id ?? `call_${index}`,
+              name: nameMap.get(safeName) ?? safeName,
+              args,
+            };
+          });
 
-        return {
-          text: typeof message.content === "string" && message.content.length > 0 ? message.content : undefined,
-          toolCalls,
-          rawAssistantMessage,
-          usage: {
-            promptTokens: data.usage?.prompt_tokens ?? 0,
-            completionTokens: data.usage?.completion_tokens ?? 0,
-          },
-        };
-      } catch (error) {
-        lastError = error instanceof Error ? error.message : String(error);
+          const rawAssistantMessage: LlmMessage = {
+            role: "assistant",
+            content: message.content ?? "",
+            ...(toolCalls.length > 0
+              ? {
+                  tool_calls: (message.tool_calls ?? []).map((call, index) => ({
+                    id: call.id ?? `call_${index}`,
+                    type: "function" as const,
+                    function: {
+                      name: call.function?.name ?? "unknown",
+                      arguments: call.function?.arguments ?? "{}",
+                    },
+                  })),
+                }
+              : {}),
+          };
+
+          return {
+            text:
+              typeof message.content === "string" && message.content.length > 0
+                ? message.content
+                : undefined,
+            toolCalls,
+            rawAssistantMessage,
+            usage: {
+              promptTokens: data.usage?.prompt_tokens ?? 0,
+              completionTokens: data.usage?.completion_tokens ?? 0,
+            },
+          };
+        } catch (error) {
+          const problem = error instanceof Error ? error.message : String(error);
+          problems.push(problem);
+          if (problem.includes("OPENROUTER_API_KEY")) throw error;
+          if (attempt < MAX_ATTEMPTS_PER_MODEL) {
+            await sleep(200 * 2 ** (attempt - 1));
+            continue;
+          }
+        }
       }
     }
 
-    throw new Error(lastError);
+    throw new Error(problems.at(-1) ?? "Sin respuesta del modelo");
   }
 }

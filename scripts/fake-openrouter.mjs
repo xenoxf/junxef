@@ -1,7 +1,16 @@
 /** Local OpenRouter-compatible LLM for deterministic regression testing. */
 import { createServer } from "node:http";
 
+const failuresRemaining = Number(process.env.FAKE_429_TIMES ?? 0);
+let requestCount = 0;
+
 const server = createServer((request, response) => {
+  requestCount++;
+  if (requestCount <= failuresRemaining) {
+    response.writeHead(429, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ error: { message: "Rate limit exceeded (simulated)" } }));
+    return;
+  }
   let body = "";
   request.on("data", (chunk) => (body += chunk));
   request.on("end", () => {
