@@ -1,12 +1,14 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
+import { WsAdapter } from "@nestjs/platform-ws";
 import { AppModule } from "./app.module";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
 
+  app.useWebSocketAdapter(new WsAdapter(app));
   app.setGlobalPrefix(config.get<string>("apiPrefix") ?? "/api/v1");
   app.enableCors({
     origin: config.get<string>("corsOrigin") ?? "http://localhost:5173",

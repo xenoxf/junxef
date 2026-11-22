@@ -7,6 +7,8 @@ import { WorldModule } from "./modules/world/world.module";
 import { ComponentsModule } from "./modules/components/components.module";
 import { ToolsModule } from "./modules/tools/tools.module";
 import { AgentModule } from "./modules/agent/agent.module";
+import { RealtimeModule } from "./modules/realtime/realtime.module";
+import { EventsModule } from "./infrastructure/events/events.module";
 import { PostgresModule } from "./infrastructure/postgres/postgres.module";
 import { RedisModule } from "./infrastructure/redis/redis.module";
 
@@ -25,6 +27,8 @@ import { RedisModule } from "./infrastructure/redis/redis.module";
     ComponentsModule,
     ToolsModule,
     AgentModule,
+    RealtimeModule,
+    EventsModule,
   ],
 })
 export class AppModule {}

@@ -3,6 +3,7 @@ import type { ConfigService } from "@nestjs/config";
 import { MockLlmAdapter } from "../src/infrastructure/llm/mock.adapter";
 import type { LlmPort, LlmRequest, LlmResponse } from "../src/domain/llm-port";
 import { InMemoryCache } from "../src/infrastructure/redis/cache.adapter";
+import { InMemoryEventStream } from "../src/infrastructure/events/memory-stream";
 import { WorldRuntime } from "../src/modules/world/world-runtime";
 import { ComponentRegistry } from "../src/modules/components/component-registry";
 import { ToolRegistry } from "../src/modules/tools/tool-registry";
@@ -18,7 +19,11 @@ const makeRunner = (llm: LlmPort) => {
   const runtime = new WorldRuntime(cache);
   const components = new ComponentRegistry();
   const tools = new ToolRegistry();
-  return { runner: new AgentRunner(llm, cache, config, runtime, tools, components), runtime, cache };
+  return {
+    runner: new AgentRunner(llm, cache, new InMemoryEventStream(), config, runtime, tools, components),
+    runtime,
+    cache,
+  };
 };
 
 describe("agent runner", () => {
@@ -28,6 +33,7 @@ describe("agent runner", () => {
 
     const result = await runner.run({
       sessionId: "session-1",
+      conversationId: "conv-1",
       worldId: world.id,
       goal: "Quiero aprender a regatear como Messi",
     });
@@ -59,7 +65,7 @@ describe("agent runner", () => {
     }
     const { runner, runtime } = makeRunner(new SpyLlm());
     const world = await runtime.create("session-1");
-    await runner.run({ sessionId: "session-1", worldId: world.id, goal: "Cuántica" });
+    await runner.run({ sessionId: "session-1", conversationId: "conv-1", worldId: world.id, goal: "Cuántica" });
 
     expect(seen[0]).toBe("planning-model");
     expect(seen[2]).toBe("building-model");

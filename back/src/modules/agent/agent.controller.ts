@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post } from "@nestjs/common";
 import { AgentService } from "./agent.service";
 
 @Controller()
@@ -19,19 +19,13 @@ export class AgentController {
   }
 
   @Post("conversations/:id/messages")
-  async message(
+  @HttpCode(202)
+  message(
     @Param("id") id: string,
     @Body() body: { text: string; imageDataUrl?: string },
-  ): Promise<unknown> {
+  ): { runId: string; accepted: boolean } {
     if (!body?.text) throw new BadRequestException("text is required");
-    const result = await this.service.run(id, body.text, body.imageDataUrl);
-    return {
-      runId: result.runId,
-      worldId: result.worldId,
-      revision: result.revision,
-      eventCount: result.events.length,
-      world: result.world,
-    };
+    return { runId: this.service.startRun(id, body.text, body.imageDataUrl), accepted: true };
   }
 
   @Get("runs/:runId/events")

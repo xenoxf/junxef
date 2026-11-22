@@ -44,13 +44,27 @@ export class AgentService {
     return this.runtime.get(conversation.worldId);
   }
 
-  async run(conversationId: string, goal: string, imageDataUrl?: string): Promise<RunResult> {
+  /** Fire-and-forget entry point used by the SSE endpoint. */
+  startRun(conversationId: string, goal: string, imageDataUrl?: string): string {
+    const runId = `run_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+    void this.run(conversationId, goal, imageDataUrl, runId).catch(() => undefined);
+    return runId;
+  }
+
+  async run(
+    conversationId: string,
+    goal: string,
+    imageDataUrl?: string,
+    runId?: string,
+  ): Promise<RunResult> {
     const conversation = await this.get(conversationId);
     const result = await this.runner.run({
       sessionId: conversation.sessionId,
+      conversationId,
       worldId: conversation.worldId,
       goal,
       imageDataUrl,
+      runId,
     });
     await this.save({ ...conversation, lastGoal: goal });
     return result;
