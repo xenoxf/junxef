@@ -108,9 +108,11 @@ export class LocalOnlyTts implements TtsPort {
   readonly provider = "local-browser";
 
   async synthesize(): Promise<TtsResult> {
-    async function* empty(): AsyncIterable<TtsChunk> {
-      return;
-    }
-    return { provider: this.provider, format: "mp3", sampleRate: 44_100, chunks: empty() };
+    const empty: AsyncIterable<TtsChunk> = {
+      [Symbol.asyncIterator]: () => ({
+        next: async () => ({ done: true as const, value: undefined as never }),
+      }),
+    };
+    return { provider: this.provider, format: "mp3", sampleRate: 44_100, chunks: empty };
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TtsPort, TtsRequest, TtsResult } from "../src/domain/tts-port";
+import type { TtsPort, TtsRequest } from "../src/domain/tts-port";
 import { FallbackTts, LocalOnlyTts } from "../src/infrastructure/tts/tts.adapters";
 import { NarrationBus } from "../src/modules/realtime/narration-bus";
 import { NarrationService } from "../src/modules/narration/narration.service";

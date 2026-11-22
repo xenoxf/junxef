@@ -24,10 +24,6 @@ const str = (props: Props, key: string, fallback = ""): string => {
   const value = props[key];
   return typeof value === "string" ? value : fallback;
 };
-const bool = (props: Props, key: string, fallback = false): boolean => {
-  const value = props[key];
-  return typeof value === "boolean" ? value : fallback;
-};
 const toneOf = (props: Props): DesignTone => {
   const parsed = DesignToneSchema.safeParse(props["tone"]);
   return parsed.success ? parsed.data : "primary";
