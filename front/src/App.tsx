@@ -1,24 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   authApi,
   conversationsApi,
   getWorld,
   subscribeToEvents,
-  uploadSnapshot,
 } from "./features/api/client";
 import { createStage } from "./features/scene/create-stage";
 import type { Stage } from "./features/scene/stage";
 import { AudioScheduler, speakWithBrowser } from "./features/narration/audio-scheduler";
-import { ComponentPalette } from "./features/components/component-palette";
 import { AuthModal } from "./features/auth/auth-modal";
 import { useAppStore } from "./store/useAppStore";
 import "./styles.css";
-
-const STARTERS = [
-  "Enseñame a regatear como Messi, en cámara lenta",
-  "Explica el entrelazamiento cuántico con una animación",
-  "Muestra paso a paso cómo se deriva una función",
-];
 
 export function App() {
   const user = useAppStore((state) => state.user);
@@ -26,18 +18,16 @@ export function App() {
   const conversations = useAppStore((state) => state.conversations);
   const conversationId = useAppStore((state) => state.conversationId);
   const world = useAppStore((state) => state.world);
-  const events = useAppStore((state) => state.events);
   const caption = useAppStore((state) => state.caption);
-  const rate = useAppStore((state) => state.rate);
-  const status = useAppStore((state) => state.status);
   const error = useAppStore((state) => state.error);
   const authModal = useAppStore((state) => state.authModal);
 
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 900);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
   const stageHost = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
   const scheduler = useRef<AudioScheduler | null>(null);
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -45,13 +35,12 @@ export function App() {
       const state = useAppStore.getState();
       try {
         const { user: current } = await authApi.me();
-        if (!active) return;
-        state.setUser(current);
+        if (active) state.setUser(current);
       } catch {
         try {
           await authApi.guest();
         } catch {
-          // The interface still loads; API calls will surface a clear error.
+          // the interface still loads; API calls report the problem
         }
         if (active) state.setGuest(true);
       }
@@ -59,7 +48,7 @@ export function App() {
         const items = await conversationsApi.list();
         if (active) useAppStore.getState().setConversations(items);
       } catch {
-        // Empty history is a valid state.
+        // empty history is a valid state
       }
     };
     void boot();
@@ -93,24 +82,21 @@ export function App() {
     if (world) stage.current?.render(world);
   }, [world]);
 
-  useEffect(() => {
-    stage.current?.setRate(rate);
-  }, [rate]);
-
-  const ensureConversation = useCallback(async () => {
+  const ensureConversation = async (): Promise<string> => {
     const state = useAppStore.getState();
     if (state.conversationId) return state.conversationId;
     const conversation = await conversationsApi.create();
     state.setConversations([conversation, ...state.conversations]);
     state.setConversation(conversation.id);
     return conversation.id;
-  }, []);
+  };
 
   const openConversation = async (id: string) => {
     const state = useAppStore.getState();
     state.setConversation(id);
     const loaded = await getWorld(id);
     if (loaded) state.setWorld(loaded);
+    if (window.innerWidth <= 900) setSidebarOpen(false);
   };
 
   const launch = async (text: string) => {
@@ -120,20 +106,20 @@ export function App() {
     setBusy(true);
     state.setError(null);
     try {
-      const conversationIdCurrent = await ensureConversation();
-      const result = await conversationsApi.send(conversationIdCurrent, trimmed);
+      const id = await ensureConversation();
+      const result = await conversationsApi.send(id, trimmed);
       state.setRun(result.runId);
       setDraft("");
 
       scheduler.current?.disconnect();
       const audio = new AudioScheduler(
-        (text) => speakWithBrowser(text, useAppStore.getState().rate),
+        (value) => speakWithBrowser(value, useAppStore.getState().rate),
         () => useAppStore.getState().rate,
       );
       scheduler.current = audio;
       audio.connect(result.streamToken);
 
-      subscribeToEvents(conversationIdCurrent, async (event) => {
+      subscribeToEvents(id, async (event) => {
         const current = useAppStore.getState();
         current.pushEvent(event);
         if (event.type === "narration") {
@@ -141,13 +127,13 @@ export function App() {
           current.setCaption(event.segment.text);
         }
         if (event.type === "world_delta") {
-          const loaded = await getWorld(conversationIdCurrent);
+          const loaded = await getWorld(id);
           if (loaded) useAppStore.getState().setWorld(loaded);
         }
         if (event.type === "error") current.setError(event.message);
         if (event.type === "done") {
           useAppStore.getState().setStatus("done");
-          const loaded = await getWorld(conversationIdCurrent);
+          const loaded = await getWorld(id);
           if (loaded) useAppStore.getState().setWorld(loaded);
         }
       });
@@ -162,8 +148,7 @@ export function App() {
     try {
       await authApi.logout();
     } finally {
-      const state = useAppStore.getState();
-      state.reset();
+      useAppStore.getState().reset();
       try {
         await authApi.guest();
         useAppStore.getState().setGuest(true);
@@ -173,20 +158,33 @@ export function App() {
     }
   };
 
-  const steps = events.filter((event) => event.type === "step");
-  const segments = world?.narration ?? [];
-  const currentGoal = conversations.find((item) => item.id === conversationId)?.lastGoal;
-
   return (
-    <div className="shell">
-      <aside className="rail" aria-label="Lecciones">
-        <div className="rail-mark" translate="no">junxef</div>
-        <button className="new-lesson" onClick={() => { useAppStore.getState().resetSession(); void ensureConversation(); }}>
+    <div className={sidebarOpen ? "app-shell" : "app-shell sidebar-closed"}>
+      <aside className="sidebar" aria-label="Lecciones">
+        <div className="sidebar-head">
+          <span className="brand" translate="no">junxef</span>
+          <button
+            className="icon-button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Cerrar menú"
+          >
+            <span aria-hidden="true">‹</span>
+          </button>
+        </div>
+
+        <button
+          className="new-lesson"
+          onClick={() => {
+            useAppStore.getState().resetSession();
+            void ensureConversation();
+          }}
+        >
           Nueva lección
         </button>
+
         <nav className="lesson-list" aria-label="Historial">
           {conversations.length === 0 ? (
-            <p className="rail-empty">Tus lecciones aparecerán aquí.</p>
+            <p className="sidebar-empty">Tus lecciones aparecerán aquí.</p>
           ) : (
             conversations.map((conversation) => (
               <button
@@ -199,129 +197,64 @@ export function App() {
             ))
           )}
         </nav>
-        <div className="rail-foot">
+
+        <div className="sidebar-foot">
           {user ? (
             <>
               <span className="account-name">{user.name ?? user.email}</span>
-              <button className="text-action" onClick={() => void logout()}>Salir</button>
+              <button className="ghost-button" onClick={() => void logout()}>Salir</button>
             </>
           ) : (
-            <button className="text-action primary" onClick={() => useAppStore.getState().openAuth("login")}>
-              Entrar
+            <button
+              className="ghost-button"
+              onClick={() => useAppStore.getState().openAuth("login")}
+            >
+              {guest ? "Entrar" : "Iniciar sesión"}
             </button>
           )}
         </div>
       </aside>
 
-      <main className="workspace" id="main">
-        <header className="workspace-head">
-          <h1>{currentGoal ?? "Aprende viendo"}</h1>
-          <span className="status-dot" data-status={status}>{status}</span>
-        </header>
+      <main className="space" id="main">
+        <button
+          className="sidebar-open icon-button"
+          onClick={() => setSidebarOpen(true)}
+          aria-label="Abrir menú"
+        >
+          <span aria-hidden="true">›</span>
+        </button>
 
-        <div className="workspace-body">
-          <section className="thread" aria-label="Proceso del profesor">
-            {steps.length === 0 && (
-              <div className="thread-empty">
-                <p>Escribe lo que quieres aprender. El profesor dibujará la respuesta mientras la explica.</p>
-                <div className="starters">
-                  {STARTERS.map((starter) => (
-                    <button key={starter} onClick={() => void launch(starter)}>{starter}</button>
-                  ))}
-                </div>
-                {guest && !user && (
-                  <p className="guest-note">
-                    Puedes seguir como invitado. Entra para guardar tus lecciones.
-                    <button className="inline-action" onClick={() => useAppStore.getState().openAuth("register")}>
-                      Crear cuenta
-                    </button>
-                  </p>
-                )}
-              </div>
-            )}
+        <div className="starfield" aria-hidden="true" />
 
-            {steps.length > 0 && (
-              <ol className="beat-list">
-                {steps.map((step) =>
-                  step.type === "step" ? (
-                    <li key={`${step.index}-${step.call.callId}`} className={step.result.ok ? "beat" : "beat is-failed"}>
-                      <span className="beat-mode">{step.mode}</span>
-                      <code className="beat-tool">{step.call.name}</code>
-                      <span className="beat-mark" aria-hidden="true">{step.result.ok ? "✓" : "!"}</span>
-                    </li>
-                  ) : null,
-                )}
-              </ol>
-            )}
-            {error && <p className="thread-error" role="alert" aria-live="polite">{error} Revisa tu conexión e inténtalo de nuevo.</p>}
-          </section>
+        <div className="stage-frame" ref={stageHost} />
 
-          <section className="stage-column" aria-label="Escena animada">
-            <div className="stage" ref={stageHost} />
-            <div className="timeline" aria-label="Narración">
-              {segments.length === 0 ? (
-                <span className="timeline-empty">La narración aparecerá aquí.</span>
-              ) : (
-                segments.map((segment, index) => (
-                  <button
-                    key={segment.id}
-                    className="timeline-beat"
-                    onClick={() => useAppStore.getState().setCaption(segment.text)}
-                  >
-                    <span className="timeline-index">
-                      {new Intl.NumberFormat("es", { minimumIntegerDigits: 2 }).format(index + 1)}
-                    </span>
-                    <span className="timeline-text">{segment.text}</span>
-                  </button>
-                ))
-              )}
-            </div>
-            <p className="caption" aria-live="polite">{caption}</p>
-          </section>
-        </div>
+        {caption && <p className="space-caption" aria-live="polite">{caption}</p>}
 
-        <div className="composer-area">
-          <ComponentPalette onPick={(name) => void launch(`Usa el componente ${name} para explicar el tema y anime sus partes.`)} />
-          <form
-            className="composer"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void launch(draft);
-            }}
-          >
-            <label className="sr-only" htmlFor="lesson-input">Mensaje</label>
-            <input
-              id="lesson-input"
-              name="message"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="¿Qué quieres aprender hoy?…"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-            />
-            <button type="submit" disabled={busy}>{busy ? "Explicando…" : "Explicar"}</button>
-            <button type="button" className="composer-util" onClick={() => useAppStore.getState().setRate(rate === 1 ? 0.35 : 1)}>
-              {rate}×
-            </button>
-            <button type="button" className="composer-util" onClick={() => void launch("Repite la explicación anterior, más despacio y acércate al detalle")}>
-              Repetir despacio
-            </button>
-            <button type="button" className="composer-util" onClick={() => {
-              const current = useAppStore.getState().world;
-              if (!current || !stage.current) return;
-              void stage.current.capture().then((dataUrl) =>
-                uploadSnapshot(current.id, {
-                  dataUrl,
-                  width: current.viewport.width,
-                  height: current.viewport.height,
-                  capturedAt: new Date().toISOString(),
-                }),
-              );
-            }}>
-              Capturar
-            </button>
-          </form>
-        </div>
+        {error && (
+          <p className="space-error" role="alert" aria-live="polite">
+            {error} Revisa tu conexión e inténtalo de nuevo.
+          </p>
+        )}
+
+        <form
+          className="composer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void launch(draft);
+          }}
+        >
+          <label className="sr-only" htmlFor="lesson-input">Mensaje</label>
+          <input
+            id="lesson-input"
+            name="message"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="¿Qué quieres aprender hoy?…"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <button type="submit" disabled={busy}>{busy ? "…" : "Enviar"}</button>
+        </form>
       </main>
 
       {authModal && <AuthModal mode={authModal} />}

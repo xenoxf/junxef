@@ -134,7 +134,7 @@ export class SvgStage implements Stage {
     svg.setAttribute("height", "100%");
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
     svg.style.display = "block";
-    svg.style.background = "#0b1220";
+    svg.style.background = "transparent";
     container.replaceChildren(svg);
     this.svg = svg;
   }
@@ -146,7 +146,6 @@ export class SvgStage implements Stage {
     const x = world.camera.x - width / 2;
     const y = world.camera.y - height / 2;
     this.svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
-    this.svg.style.background = world.viewport.background;
 
     const seen = new Set<string>();
     for (const entity of Object.values(world.entities)) {

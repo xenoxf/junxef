@@ -1,25 +1,31 @@
 import { expect, test } from "@playwright/test";
 
-test("app-first invitado → lección → cuenta → recarga → salir", async ({ page }) => {
+test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Aprende viendo" })).toBeVisible();
+  await expect(page.locator(".sidebar .brand")).toHaveText("junxef");
   await expect(page.getByPlaceholder("¿Qué quieres aprender hoy?…")).toBeVisible();
-  await expect(page.locator(".rail-foot button")).toHaveText("Entrar");
+
+  // Sidebar collapses and reopens.
+  await page.getByRole("button", { name: "Cerrar menú" }).click();
+  await expect(page.locator(".sidebar-open")).toBeVisible();
+  await page.getByRole("button", { name: "Abrir menú" }).click();
+  await expect(page.locator(".sidebar .brand")).toBeVisible();
 
   await page
     .getByPlaceholder("¿Qué quieres aprender hoy?…")
     .fill("Enseñame a regatear como Messi, en cámara lenta");
-  await page.getByRole("button", { name: "Explicar" }).click();
+  await page.getByRole("button", { name: "Enviar" }).click();
 
-  await expect(page.locator(".beat").first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".beat-tool").first()).toHaveText("plan.write");
-  await expect(page.locator(".caption")).toContainText(/Vamos a ver|cámara lenta/, { timeout: 30_000 });
+  await expect(page.locator(".space-caption")).toContainText(
+    /Vamos a ver|cámara lenta/,
+    { timeout: 30_000 },
+  );
+  await expect(page.locator(".lesson-list button").first()).toBeVisible();
 
-  await page.locator(".rail-foot button").click();
+  await page.locator(".sidebar-foot button").click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Crear cuenta" }).click();
   await dialog.locator("#auth-email").fill(email);
   await dialog.locator("#auth-password").fill("password-segura-123");
@@ -29,9 +35,8 @@ test("app-first invitado → lección → cuenta → recarga → salir", async (
   await expect(dialog).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Aprende viendo" })).toBeVisible();
   await expect(page.locator(".account-name")).toContainText(email);
 
   await page.getByRole("button", { name: "Salir" }).click();
-  await expect(page.locator(".rail-foot button")).toHaveText("Entrar");
+  await expect(page.locator(".sidebar-foot button")).toHaveText("Entrar");
 });
