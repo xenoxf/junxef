@@ -1,4 +1,22 @@
 import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import configuration from "./config/configuration";
+import { HealthModule } from "./modules/health/health.module";
+import { SessionModule } from "./modules/session/session.module";
+import { PostgresModule } from "./infrastructure/postgres/postgres.module";
+import { RedisModule } from "./infrastructure/redis/redis.module";
 
-@Module({})
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [configuration],
+      envFilePath: [".env", "../.env"],
+    }),
+    PostgresModule,
+    RedisModule,
+    HealthModule,
+    SessionModule,
+  ],
+})
 export class AppModule {}

@@ -1,0 +1,24 @@
+import { Controller, Get, Inject } from "@nestjs/common";
+import { CACHE_PORT, DATABASE_PORT, type CachePort, type DatabasePort } from "../../domain/ports";
+
+@Controller("health")
+export class HealthController {
+  constructor(
+    @Inject(DATABASE_PORT) private readonly database: DatabasePort,
+    @Inject(CACHE_PORT) private readonly cache: CachePort,
+  ) {}
+
+  @Get()
+  async health(): Promise<Record<string, unknown>> {
+    const [database, cache] = await Promise.all([this.database.ping(), this.cache.ping()]);
+    return {
+      status: database && cache ? "ok" : "degraded",
+      uptimeSeconds: Math.floor(process.uptime()),
+      services: {
+        database: { kind: this.database.kind, reachable: database },
+        cache: { kind: this.cache.kind, reachable: cache },
+      },
+      timestamp: new Date().toISOString(),
+    };
+  }
+}
