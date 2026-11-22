@@ -33,11 +33,12 @@ const eventsKey = (id: string): string => `world-events:${id}`;
 export class WorldRuntime {
   constructor(@Inject(CACHE_PORT) private readonly cache: CachePort) {}
 
-  async create(sessionId: string, title?: string): Promise<World> {
+  async create(sessionId: string, userId: string, title?: string): Promise<World> {
     const world = this.emptyWorld(
       `w_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       title,
     );
+    await this.cache.set(`world-owner:${world.id}`, userId, 30 * 24 * 60 * 60);
     await this.persist(world, sessionId);
     await this.cache.set(eventsKey(world.id), "[]");
     return world;
@@ -86,6 +87,10 @@ export class WorldRuntime {
     return { world: next, warnings };
   }
 
+  async ownerOf(worldId: string): Promise<string | null> {
+    return this.cache.get(`world-owner:${worldId}`);
+  }
+
   async saveSnapshot(worldId: string, input: unknown): Promise<WorldSnapshot> {
     await this.require(worldId);
     const snapshot = WorldSnapshotSchema.parse({
@@ -131,6 +136,8 @@ export class WorldRuntime {
       id: `w_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       title: name,
     };
+    const owner = await this.ownerOf(worldId);
+    if (owner) await this.cache.set(`world-owner:${branch.id}`, owner, 30 * 24 * 60 * 60);
     await this.persist(branch);
     const events = (await this.readEvents(worldId)).map((event) => ({
       ...event,

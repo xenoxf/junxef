@@ -49,9 +49,16 @@ docker compose up --build
 
 Ver `.env.example`. Sin `OPENROUTER_API_KEY` se usa un agente local determinista para desarrollo. Sin keys de TTS la narración cae a Web Speech en el navegador. Con ambas keys de ElevenLabs y Cartesia, ElevenLabs es primario y Cartesia failover.
 
-## Privacidad
+## Autentificación y seguridad
 
-Sin cuentas ni PII: sesiones opacas con TTL (24 h), sin analítica, sin logs de contenido, llaves solo en el servidor, y datos del mundo con expiración automática.
+- Cuentas con correo y contraseña hasheada con **scrypt** (salt aleatorio).
+- Sesiones **opacas en cookies httpOnly / SameSite=Lax / Secure en producción**, con TTL deslizante de 30 días y revocación individual.
+- Protección **CSRF** por doble envío de token, **rate limiting** (10 intentos / 15 min en auth, 120 req / min en API) y **helmet**.
+- Recuperación de contraseña con código de 6 dígitos por correo (o código de desarrollo si no hay SMTP).
+- Cada conversación y mundo pertenece a un usuario; el backend verifica propiedad en todos los endpoints y en el stream SSE. El WebSocket de voz usa un token efímero por run.
+- Sin analítica, sin logs de contenido y llaves de proveedores solo en el servidor.
+
+Variables nuevas: `COOKIE_SECURE=true`, `SMTP_URL`, `MAIL_FROM`, `SESSION_TTL_SECONDS`, `PASSWORD_MIN_LENGTH`.
 
 ## Documentación
 

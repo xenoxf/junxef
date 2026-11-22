@@ -34,7 +34,7 @@ Event-sourced. `revision` monotónica; cada `WorldDelta` se aplica de forma ató
 
 ## API Contracts
 
-Base: `/api/v1`. Auth: session ID opaco (sin cuentas).
+Base: `/api/v1`. Auth: sesión de usuario en cookie `httpOnly` con CSRF por doble envío. Rutas públicas: landing, `/auth/*` y health; el resto exige sesión válida.
 
 | Método | Ruta | Descripción | Éxito |
 |---|---|---|---|
@@ -62,7 +62,8 @@ WebSocket `/ws/narration`: mensaje `subscribe {runId}`; eventos `audio.start`, `
 
 | Entidad | Campos clave | Retención |
 |---|---|---|
-| `AnonymousSession` | id opaco, createdAt, expiresAt, ttlSeconds | 24 h |
+| `UserSession` | id opaco, userId, createdAt, expiresAt, lastSeenAt | 30 días deslizantes |
+| `User` | id, email, passwordHash (scrypt), name?, createdAt, emailVerified | persistente |
 | `Conversation` | id, sessionId, worldId, createdAt, lastGoal | 24 h |
 | `World` | id, revision, viewport, camera, renderer, layers, entities, bindings?, timeline, narration | TTL |
 | `WorldEvent` | worldId, revision, delta, source, createdAt | TTL |
@@ -108,9 +109,9 @@ Sin tablas con PII. PostgreSQL es opcional; el modo por defecto usa caché en me
 
 ## Seguridad y Observabilidad
 
+- Contraseñas con scrypt, sesiones opacas en cookies httpOnly/Secure, CSRF, rate limiting (10/15 min en auth), helmet y propiedad verificada en conversaciones, mundos y streams.
 - SVG arbitrario sanitizado con allowlist (`sanitize-html`), sin `IN_PLACE`, sin `href` ni `on*`; URLs restringidas a https/data:image/rutas locales.
-- Rate limiting por sesión, helmet, CORS restringido, llaves solo en servidor.
-- Errores con mensajes accionables para el agente; trazas de run guardadas en caché; sin logs de contenido de prompts.
+- Llaves solo en servidor; errores con mensajes accionables para el agente; sin logs de contenido de prompts.
 
 ## Migration / Rollback
 

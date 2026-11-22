@@ -1,17 +1,34 @@
-import { Controller, Headers, Inject, Param, Sse } from "@nestjs/common";
+import { Controller, ForbiddenException, Headers, Inject, NotFoundException, Param, Req, Sse } from "@nestjs/common";
 import type { MessageEvent } from "@nestjs/common";
 import { Observable } from "rxjs";
-import { STREAM_PORT, type EventStreamPort } from "../../domain/ports";
+import { CACHE_PORT, STREAM_PORT, type CachePort, type EventStreamPort } from "../../domain/ports";
+import type { AuthenticatedRequest } from "../auth/auth.guard";
 
 @Controller()
 export class SseController {
-  constructor(@Inject(STREAM_PORT) private readonly events: EventStreamPort) {}
+  constructor(
+    @Inject(STREAM_PORT) private readonly events: EventStreamPort,
+    @Inject(CACHE_PORT) private readonly cache: CachePort,
+  ) {}
 
   @Sse("conversations/:id/stream")
-  stream(
+  async stream(
     @Param("id") id: string,
+    @Req() request: AuthenticatedRequest,
     @Headers("last-event-id") lastEventId?: string,
-  ): Observable<MessageEvent> {
+  ): Promise<Observable<MessageEvent>> {
+    const raw = await this.cache.get(`conversation:${id}`);
+    if (!raw) throw new NotFoundException("Conversación no encontrada");
+    try {
+      const conversation = JSON.parse(raw) as { userId: string };
+      if (conversation.userId !== request.authUser!.id) {
+        throw new ForbiddenException("No tienes acceso a esa conversación");
+      }
+    } catch (error) {
+      if (error instanceof ForbiddenException) throw error;
+      throw new NotFoundException("Conversación no encontrada");
+    }
+
     let after = lastEventId ?? "0";
     return new Observable<MessageEvent>((subscriber) => {
       let closed = false;

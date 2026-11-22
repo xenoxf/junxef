@@ -26,7 +26,7 @@ const runCase = async (goal: string) => {
     new ComponentRegistry(),
     { synthesize: async () => undefined } as never,
   );
-  const world = await runtime.create("eval-session");
+  const world = await runtime.create("eval-session", "usr-1");
   return runner.run({
     sessionId: "eval-session",
     conversationId: "eval-conversation",

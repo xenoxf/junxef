@@ -30,7 +30,7 @@ const makeRunner = (llm: LlmPort) => {
 describe("agent runner", () => {
   it("runs a complete lesson with the local mock agent", async () => {
     const { runner, runtime } = makeRunner(new MockLlmAdapter());
-    const world = await runtime.create("session-1");
+    const world = await runtime.create("session-1", "usr-1");
 
     const result = await runner.run({
       sessionId: "session-1",
@@ -65,7 +65,7 @@ describe("agent runner", () => {
       }
     }
     const { runner, runtime } = makeRunner(new SpyLlm());
-    const world = await runtime.create("session-1");
+    const world = await runtime.create("session-1", "usr-1");
     await runner.run({ sessionId: "session-1", conversationId: "conv-1", worldId: world.id, goal: "Cuántica" });
 
     expect(seen[0]).toBe("planning-model");

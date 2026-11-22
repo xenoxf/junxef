@@ -30,10 +30,16 @@ export class AgentController {
     @Param("id") id: string,
     @Body() body: { text: string; imageDataUrl?: string },
     @Req() request: AuthenticatedRequest,
-  ): Promise<{ runId: string; accepted: boolean }> {
+  ): Promise<{ runId: string; streamToken: string; accepted: boolean }> {
     if (!body?.text) throw new BadRequestException("text is required");
     await this.assertOwnership(id, request);
-    return { runId: this.service.startRun(id, body.text, body.imageDataUrl), accepted: true };
+    const { runId, streamToken } = this.service.startRun(
+      id,
+      body.text,
+      request.authUser!.id,
+      body.imageDataUrl,
+    );
+    return { runId, streamToken, accepted: true };
   }
 
   private async assertOwnership(id: string, request: AuthenticatedRequest): Promise<void> {

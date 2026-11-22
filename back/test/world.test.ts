@@ -26,7 +26,7 @@ const createEntityDelta = (worldId: string, revision: number, id: string): World
 
 describe("world runtime", () => {
   it("creates an empty world at revision 0", async () => {
-    const world = await runtime().create("session-1", "Mi lección");
+    const world = await runtime().create("session-1", "usr-1", "Mi lección");
     expect(world.revision).toBe(0);
     expect(world.entities).toEqual({});
     expect(world.renderer).toBe("svg");
@@ -35,7 +35,7 @@ describe("world runtime", () => {
 
   it("applies deltas atomically and increments the revision", async () => {
     const service = runtime();
-    const world = await service.create("session-1");
+    const world = await service.create("session-1", "usr-1");
     const result = await service.apply(createEntityDelta(world.id, 1, "messi"));
 
     expect(result.world.revision).toBe(1);
@@ -46,13 +46,13 @@ describe("world runtime", () => {
 
   it("rejects stale revisions", async () => {
     const service = runtime();
-    const world = await service.create("session-1");
+    const world = await service.create("session-1", "usr-1");
     await expect(service.apply(createEntityDelta(world.id, 2, "a"))).rejects.toThrow();
   });
 
   it("renames duplicate ids and discards stale references", async () => {
     const service = runtime();
-    const world = await service.create("session-1");
+    const world = await service.create("session-1", "usr-1");
     await service.apply(createEntityDelta(world.id, 1, "ball"));
 
     const result = await service.apply({
@@ -84,7 +84,7 @@ describe("world runtime", () => {
 
   it("rewinds and branches from the event log", async () => {
     const service = runtime();
-    const world = await service.create("session-1");
+    const world = await service.create("session-1", "usr-1");
     await service.apply(createEntityDelta(world.id, 1, "a"));
     await service.apply(createEntityDelta(world.id, 2, "b"));
 

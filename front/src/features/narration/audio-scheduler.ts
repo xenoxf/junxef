@@ -27,8 +27,8 @@ export class AudioScheduler {
     private readonly rate: () => number,
   ) {}
 
-  connect(runId: string): () => void {
-    this.disconnectFn = this.socket.connect(runId, (event) => this.handle(event));
+  connect(token: string): () => void {
+    this.disconnectFn = this.socket.connect(token, (event) => this.handle(event));
     return this.disconnectFn;
   }
 

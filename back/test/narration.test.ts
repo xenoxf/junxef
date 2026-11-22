@@ -30,7 +30,7 @@ describe("TTS pipeline", () => {
 
     const cache = new InMemoryCache();
     const runtime = new WorldRuntime(cache);
-    const world = await runtime.create("session-1");
+    const world = await runtime.create("session-1", "usr-1");
     const segment: NarrationSegment = {
       id: "nar_1",
       text: "Mira el toque del balón",

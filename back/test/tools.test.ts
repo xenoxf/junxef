@@ -17,7 +17,7 @@ const setup = async () => {
   const runtime = new WorldRuntime(cache);
   const components = new ComponentRegistry();
   const registry = new ToolRegistry();
-  const world = await runtime.create("session-1");
+  const world = await runtime.create("session-1", "usr-1");
   const ctx: ToolContext = {
     sessionId: "session-1",
     worldId: world.id,

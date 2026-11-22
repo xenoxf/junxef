@@ -90,7 +90,7 @@ export const conversationsApi = {
     request<Conversation>("/conversations", { method: "POST", body: JSON.stringify({ title }) }),
   get: (id: string) => request<{ conversation: Conversation; world: World | null }>(`/conversations/${id}`),
   send: (id: string, text: string) =>
-    request<{ runId: string }>(`/conversations/${id}/messages`, {
+    request<{ runId: string; streamToken: string }>(`/conversations/${id}/messages`, {
       method: "POST",
       body: JSON.stringify({ text }),
     }),
@@ -148,10 +148,10 @@ export function subscribeToEvents(
 export class NarrationSocket {
   private socket: WebSocket | null = null;
 
-  connect(runId: string, onEvent: (event: AudioEvent) => void): () => void {
+  connect(token: string, onEvent: (event: AudioEvent) => void): () => void {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     this.socket = new WebSocket(`${protocol}//${window.location.host}/ws/narration`);
-    this.socket.onopen = () => this.socket?.send(JSON.stringify({ type: "subscribe", runId }));
+    this.socket.onopen = () => this.socket?.send(JSON.stringify({ type: "subscribe", token }));
     this.socket.onmessage = (message) => {
       try {
         const data = JSON.parse(String(message.data)) as AudioEvent;

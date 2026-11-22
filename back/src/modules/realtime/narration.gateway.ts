@@ -1,3 +1,4 @@
+import { Inject } from "@nestjs/common";
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
@@ -6,13 +7,17 @@ import {
   WebSocketServer,
 } from "@nestjs/websockets";
 import type { Server, WebSocket } from "ws";
+import { CACHE_PORT, type CachePort } from "../../domain/ports";
 import { NarrationBus } from "./narration-bus";
 
 @WebSocketGateway({ path: "/ws/narration", cors: { origin: "*" } })
 export class NarrationGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server: Server | undefined;
 
-  constructor(private readonly bus: NarrationBus) {}
+  constructor(
+    private readonly bus: NarrationBus,
+    @Inject(CACHE_PORT) private readonly cache: CachePort,
+  ) {}
 
   handleConnection(socket: WebSocket): void {
     socket.send(JSON.stringify({ type: "welcome" }));
@@ -23,10 +28,17 @@ export class NarrationGateway implements OnGatewayConnection, OnGatewayDisconnec
   }
 
   @SubscribeMessage("subscribe")
-  subscribe(socket: WebSocket, payload: { runId?: string }): { event: string; data: unknown } {
-    const runId = payload?.runId;
-    if (!runId) return { event: "error", data: { code: "MISSING_RUN_ID" } };
-    this.bus.register(runId, socket);
-    return { event: "subscribed", data: { runId } };
+  async subscribe(socket: WebSocket, payload: { token?: string }): Promise<{ event: string; data: unknown }> {
+    if (!payload?.token) return { event: "error", data: { code: "MISSING_TOKEN" } };
+    const raw = await this.cache.get(`stream-token:${payload.token}`);
+    if (!raw) return { event: "error", data: { code: "INVALID_TOKEN" } };
+    try {
+      const claim = JSON.parse(raw) as { runId: string; expiresAt: number };
+      if (claim.expiresAt <= Date.now()) return { event: "error", data: { code: "EXPIRED_TOKEN" } };
+      this.bus.register(claim.runId, socket);
+      return { event: "subscribed", data: { runId: claim.runId } };
+    } catch {
+      return { event: "error", data: { code: "INVALID_TOKEN" } };
+    }
   }
 }

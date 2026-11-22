@@ -106,7 +106,7 @@ export function App() {
           () => store.rate,
         );
         scheduler.current = audio;
-        audio.connect(result.runId);
+        audio.connect(result.streamToken);
 
         subscribeToEvents(conversationId, async (event) => {
           store.pushEvent(event);

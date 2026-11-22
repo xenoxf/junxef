@@ -1,5 +1,5 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { RealtimeEvent } from "@junxef/shared";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
 import { WorldRuntime } from "../world/world-runtime";
@@ -23,7 +23,7 @@ export class AgentService {
   ) {}
 
   async create(sessionId: string, userId: string, title?: string): Promise<Conversation> {
-    const world = await this.runtime.create(sessionId, title);
+    const world = await this.runtime.create(sessionId, userId, title);
     const conversation: Conversation = {
       id: `conv_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       sessionId,
@@ -71,10 +71,33 @@ export class AgentService {
   }
 
   /** Fire-and-forget entry point used by the SSE endpoint. */
-  startRun(conversationId: string, goal: string, imageDataUrl?: string): string {
+  startRun(
+    conversationId: string,
+    goal: string,
+    userId: string,
+    imageDataUrl?: string,
+  ): { runId: string; streamToken: string } {
     const runId = `run_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
+    const streamToken = randomBytes(24).toString("hex");
+    void this.cache.set(
+      `stream-token:${streamToken}`,
+      JSON.stringify({ runId, userId, conversationId, expiresAt: Date.now() + 3_600_000 }),
+      3600,
+    );
     void this.run(conversationId, goal, imageDataUrl, runId).catch(() => undefined);
-    return runId;
+    return { runId, streamToken };
+  }
+
+  async validateStreamToken(token: string): Promise<{ runId: string; userId: string } | null> {
+    const raw = await this.cache.get(`stream-token:${token}`);
+    if (!raw) return null;
+    try {
+      const data = JSON.parse(raw) as { runId: string; userId: string; expiresAt: number };
+      if (data.expiresAt <= Date.now()) return null;
+      return { runId: data.runId, userId: data.userId };
+    } catch {
+      return null;
+    }
   }
 
   async run(

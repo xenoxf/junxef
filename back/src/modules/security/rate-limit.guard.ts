@@ -1,8 +1,7 @@
 import { CanActivate, ExecutionContext, HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
 
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 120;
+const AUTH_PATHS = ["/auth/login", "/auth/register", "/auth/password-reset/request", "/auth/password-reset/confirm"];
 
 @Injectable()
 export class RateLimitGuard implements CanActivate {
@@ -10,15 +9,29 @@ export class RateLimitGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<{
+      path?: string;
+      originalUrl?: string;
       header: (name: string) => string | undefined;
       ip?: string;
+      cookies?: Record<string, string>;
     }>();
-    const identity = request.header("x-session-id") ?? request.ip ?? "anonymous";
-    const window = Math.floor(Date.now() / WINDOW_MS);
-    const key = `ratelimit:${identity}:${window}`;
+
+    const path = request.path ?? request.originalUrl ?? "";
+    const isAuth = AUTH_PATHS.some((item) => path.includes(item));
+    const windowMs = isAuth ? 15 * 60_000 : 60_000;
+    const max = isAuth ? 10 : 120;
+
+    const identity =
+      request.header("x-session-id") ??
+      request.ip ??
+      request.cookies?.junxef_session ??
+      "anonymous";
+    const window = Math.floor(Date.now() / windowMs);
+    const key = `ratelimit:${isAuth ? "auth" : "api"}:${identity}:${window}`;
     const current = Number((await this.cache.get(key)) ?? 0) + 1;
-    await this.cache.set(key, String(current), 120);
-    if (current > MAX_REQUESTS) {
+    await this.cache.set(key, String(current), Math.ceil(windowMs / 1000) * 2);
+
+    if (current > max) {
       throw new HttpException("RATE_LIMITED", HttpStatus.TOO_MANY_REQUESTS);
     }
     return true;
