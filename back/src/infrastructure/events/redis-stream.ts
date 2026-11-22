@@ -16,7 +16,15 @@ export class RedisEventStream implements EventStreamPort {
   }
 
   async append(key: string, event: RealtimeEvent): Promise<string> {
-    return (await this.client.xadd(`stream:${key}`, "*", "event", JSON.stringify(event))) as string;
+    return (await this.client.xadd(
+      `stream:${key}`,
+      "MAXLEN",
+      "~",
+      "1000",
+      "*",
+      "event",
+      JSON.stringify(event),
+    )) as string;
   }
 
   async read(key: string, afterId = "0"): Promise<StreamEntry[]> {

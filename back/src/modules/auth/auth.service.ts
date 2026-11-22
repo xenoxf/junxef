@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
 import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
@@ -121,7 +121,7 @@ export class AuthService {
 
   async requestPasswordReset(email: string): Promise<{ devCode?: string }> {
     const normalized = normalizeEmail(email);
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = String(randomInt(100000, 1_000_000));
     const hash = this.hashResetCode(normalized, code);
     const exists = Boolean(await this.findByEmail(normalized));
     if (exists) {

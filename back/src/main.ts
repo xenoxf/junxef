@@ -10,7 +10,24 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
 
-  app.use(helmet({ contentSecurityPolicy: false }));
+  const production = process.env.NODE_ENV === "production";
+  app.use(
+    helmet({
+      contentSecurityPolicy: production
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              scriptSrc: ["'self'"],
+              styleSrc: ["'self'", "'unsafe-inline'"],
+              imgSrc: ["'self'", "data:", "blob:"],
+              connectSrc: ["'self'", "https://openrouter.ai", "https://api.elevenlabs.io", "https://api.cartesia.ai"],
+              frameAncestors: ["'none'"],
+              objectSrc: ["'none'"],
+            },
+          }
+        : false,
+    }),
+  );
   app.use(cookieParser());
   app.useWebSocketAdapter(new WsAdapter(app));
   app.setGlobalPrefix(config.get<string>("apiPrefix") ?? "/api/v1");

@@ -71,14 +71,15 @@ export class AgentService {
   }
 
   /** Fire-and-forget entry point used by the SSE endpoint. */
-  startRun(
+  async startRun(
     conversationId: string,
     goal: string,
     userId: string,
     imageDataUrl?: string,
-  ): { runId: string; streamToken: string } {
+  ): Promise<{ runId: string; streamToken: string }> {
     const runId = `run_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
     const streamToken = randomBytes(24).toString("hex");
+    await this.cache.set(`run-owner:${runId}`, userId, 3600);
     void this.cache.set(
       `stream-token:${streamToken}`,
       JSON.stringify({ runId, userId, conversationId, expiresAt: Date.now() + 3_600_000 }),
@@ -124,8 +125,11 @@ export class AgentService {
     return raw ? (JSON.parse(raw) as RealtimeEvent[]) : [];
   }
 
-  async cancel(runId: string): Promise<void> {
+  async cancel(runId: string, userId: string): Promise<boolean> {
+    const owner = await this.cache.get(`run-owner:${runId}`);
+    if (owner !== userId) return false;
     await this.cache.set(`run-cancel:${runId}`, "1", 3600);
+    return true;
   }
 
   private async save(conversation: Conversation): Promise<void> {

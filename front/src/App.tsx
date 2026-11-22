@@ -36,9 +36,6 @@ export function App() {
     let active = true;
     const boot = async () => {
       try {
-        const { user } = await authApi.me();
-        if (!active) return;
-        store.setUser(user);
         const conversations = await conversationsApi.list();
         if (active) store.setConversations(conversations);
       } catch {

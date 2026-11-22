@@ -16,6 +16,11 @@ test("landing → registro → lección animada → logout", async ({ page }) =>
   await expect(page.getByText("Mis lecciones")).toBeVisible();
   await expect(page.locator(".user-chip")).toContainText(email);
 
+  // Direct reload of a protected route must keep the session.
+  await page.reload();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(page.locator(".user-chip")).toContainText(email);
+
   await page
     .getByPlaceholder("Ej: quiero aprender a regatear como Messi…")
     .fill("Quiero aprender a regatear como Messi");

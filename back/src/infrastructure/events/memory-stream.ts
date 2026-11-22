@@ -10,6 +10,7 @@ export class InMemoryEventStream implements EventStreamPort {
     const id = String(++this.counter);
     const entries = this.streams.get(key) ?? [];
     entries.push({ id, event });
+    if (entries.length > 500) entries.splice(0, entries.length - 500);
     this.streams.set(key, entries);
     return id;
   }

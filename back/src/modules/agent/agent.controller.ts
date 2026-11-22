@@ -33,7 +33,7 @@ export class AgentController {
   ): Promise<{ runId: string; streamToken: string; accepted: boolean }> {
     if (!body?.text) throw new BadRequestException("text is required");
     await this.assertOwnership(id, request);
-    const { runId, streamToken } = this.service.startRun(
+    const { runId, streamToken } = await this.service.startRun(
       id,
       body.text,
       request.authUser!.id,
@@ -55,8 +55,9 @@ export class AgentController {
   }
 
   @Post("runs/:runId/cancel")
-  async cancel(@Param("runId") runId: string): Promise<unknown> {
-    await this.service.cancel(runId);
+  async cancel(@Param("runId") runId: string, @Req() request: AuthenticatedRequest): Promise<unknown> {
+    const cancelled = await this.service.cancel(runId, request.authUser!.id);
+    if (!cancelled) throw new ForbiddenException("No puedes cancelar ese run");
     return { runId, cancelled: true };
   }
 }
