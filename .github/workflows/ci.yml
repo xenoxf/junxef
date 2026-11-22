@@ -22,5 +22,9 @@ jobs:
         run: pnpm build
       - name: Typecheck
         run: pnpm typecheck
-      - name: Test (includes agent eval harness)
+      - name: Test (unit + agent eval harness)
         run: pnpm test
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: E2E (landing → registro → lección)
+        run: pnpm test:e2e
