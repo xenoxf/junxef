@@ -14,7 +14,7 @@ import { ConfigService } from "@nestjs/config";
 import { randomBytes } from "node:crypto";
 import type { Response } from "express";
 import { z } from "zod";
-import { CSRF_COOKIE, SESSION_COOKIE, type UserSession } from "@junxef/shared";
+import { CSRF_COOKIE, GUEST_COOKIE, SESSION_COOKIE, type UserSession } from "@junxef/shared";
 import { AuthService } from "./auth.service";
 import { Public } from "./public.decorator";
 import type { AuthenticatedRequest } from "./auth.guard";
@@ -50,20 +50,43 @@ export class AuthController {
   ) {}
 
   @Public()
+  @Post("guest")
+  async guest(@Res({ passthrough: true }) response: Response): Promise<{ guestId: string }> {
+    const session = await this.auth.createGuest();
+    const secure = this.config.get<boolean>("auth.cookieSecure") ?? false;
+    const maxAge = new Date(session.expiresAt).getTime() - Date.now();
+    response.cookie(GUEST_COOKIE, session.id, { httpOnly: true, sameSite: "lax", secure, maxAge, path: "/" });
+    response.cookie(CSRF_COOKIE, randomBytes(24).toString("hex"), { httpOnly: false, sameSite: "lax", secure, maxAge, path: "/" });
+    return { guestId: session.id };
+  }
+
+  @Public()
   @Post("register")
-  async register(@Body() body: unknown, @Res({ passthrough: true }) response: Response) {
+  async register(
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     const input = parse(RegisterSchema, body);
-    const result = await this.auth.register(input.email, input.password, input.name);
+    const guestId = request.cookies?.[GUEST_COOKIE];
+    const result = await this.auth.register(input.email, input.password, input.name, guestId);
     this.setCookies(response, result.session);
+    response.clearCookie(GUEST_COOKIE, { path: "/" });
     return { user: result.user };
   }
 
   @Public()
   @Post("login")
-  async login(@Body() body: unknown, @Res({ passthrough: true }) response: Response) {
+  async login(
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     const input = parse(LoginSchema, body);
-    const result = await this.auth.login(input.email, input.password);
+    const guestId = request.cookies?.[GUEST_COOKIE];
+    const result = await this.auth.login(input.email, input.password, guestId);
     this.setCookies(response, result.session);
+    response.clearCookie(GUEST_COOKIE, { path: "/" });
     return { user: result.user };
   }
 

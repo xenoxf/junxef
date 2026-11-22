@@ -21,7 +21,7 @@ export class SseController {
     if (!raw) throw new NotFoundException("Conversación no encontrada");
     try {
       const conversation = JSON.parse(raw) as { userId: string };
-      if (conversation.userId !== request.authUser!.id) {
+      if (conversation.userId !== request.authOwnerId) {
         throw new ForbiddenException("No tienes acceso a esa conversación");
       }
     } catch (error) {

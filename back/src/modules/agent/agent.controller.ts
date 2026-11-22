@@ -8,12 +8,12 @@ export class AgentController {
 
   @Post("conversations")
   create(@Req() request: AuthenticatedRequest): Promise<unknown> {
-    return this.service.create(request.authSessionId!, request.authUser!.id);
+    return this.service.create(request.authSessionId!, request.authOwnerId!);
   }
 
   @Get("conversations")
   list(@Req() request: AuthenticatedRequest): Promise<unknown> {
-    return this.service.list(request.authUser!.id);
+    return this.service.list(request.authOwnerId!);
   }
 
   @Get("conversations/:id")
@@ -36,7 +36,7 @@ export class AgentController {
     const { runId, streamToken } = await this.service.startRun(
       id,
       body.text,
-      request.authUser!.id,
+      request.authOwnerId!,
       body.imageDataUrl,
     );
     return { runId, streamToken, accepted: true };
@@ -44,7 +44,7 @@ export class AgentController {
 
   private async assertOwnership(id: string, request: AuthenticatedRequest): Promise<void> {
     const conversation = await this.service.get(id);
-    if (conversation.userId !== request.authUser!.id) {
+    if (conversation.userId !== request.authOwnerId) {
       throw new ForbiddenException("No tienes acceso a esa conversación");
     }
   }
@@ -56,7 +56,7 @@ export class AgentController {
 
   @Post("runs/:runId/cancel")
   async cancel(@Param("runId") runId: string, @Req() request: AuthenticatedRequest): Promise<unknown> {
-    const cancelled = await this.service.cancel(runId, request.authUser!.id);
+    const cancelled = await this.service.cancel(runId, request.authOwnerId!);
     if (!cancelled) throw new ForbiddenException("No puedes cancelar ese run");
     return { runId, cancelled: true };
   }

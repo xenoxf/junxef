@@ -21,7 +21,8 @@ export class RateLimitGuard implements CanActivate {
     const max = isAuth ? 10 : 120;
 
     // Never trust a client-supplied header for rate limiting: it can be spoofed.
-    const identity = request.cookies?.junxef_session ?? request.ip ?? "anonymous";
+    const identity =
+      request.cookies?.junxef_session ?? request.cookies?.junxef_guest ?? request.ip ?? "anonymous";
     const window = Math.floor(Date.now() / windowMs);
     const key = `ratelimit:${isAuth ? "auth" : "api"}:${identity}:${window}`;
     const current = Number((await this.cache.get(key)) ?? 0) + 1;

@@ -19,7 +19,7 @@ export class WorldController {
 
   @Post()
   async create(@Req() request: AuthenticatedRequest): Promise<unknown> {
-    return this.runtime.create(request.authSessionId!, request.authUser!.id);
+    return this.runtime.create(request.authSessionId!, request.authOwnerId!);
   }
 
   @Get(":id")
@@ -98,7 +98,7 @@ export class WorldController {
 
   private async assertOwner(id: string, request: AuthenticatedRequest): Promise<void> {
     const owner = await this.runtime.ownerOf(id);
-    if (owner !== request.authUser!.id) {
+    if (owner !== request.authOwnerId) {
       throw new ForbiddenException("No tienes acceso a ese mundo");
     }
   }

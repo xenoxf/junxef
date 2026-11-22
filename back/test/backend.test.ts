@@ -51,6 +51,27 @@ describe("authentication", () => {
     expect(await auth.requestPasswordReset("nobody@example.com")).toEqual({ devCode: expect.any(String) });
   });
 
+  it("claims guest work when an account is created", async () => {
+    const cache = new InMemoryCache();
+    const auth = new AuthService(cache, mailer, config);
+    const guest = await auth.createGuest();
+
+    await cache.set(`conversations:user:${guest.id}`, JSON.stringify(["conv-1"]));
+    await cache.set(
+      "conversation:conv-1",
+      JSON.stringify({ id: "conv-1", userId: guest.id, worldId: "w-1", createdAt: "2026-01-01T00:00:00.000Z" }),
+    );
+    await cache.set("world-owner:w-1", guest.id);
+
+    await auth.claimGuest(guest.id, "usr-new");
+
+    const conversation = JSON.parse((await cache.get("conversation:conv-1"))!) as { userId: string };
+    expect(conversation.userId).toBe("usr-new");
+    expect(await cache.get("world-owner:w-1")).toBe("usr-new");
+    expect(await cache.get(`conversations:user:${guest.id}`)).toBeNull();
+    expect(JSON.parse((await cache.get("conversations:user:usr-new"))!)).toEqual(["conv-1"]);
+  });
+
   it("rotates a password using a one-time code", async () => {
     const auth = new AuthService(new InMemoryCache(), mailer, config);
     await auth.register("reset@example.com", "password-segura-123");

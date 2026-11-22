@@ -2,8 +2,11 @@ import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
 import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
+  GUEST_TTL_SECONDS,
+  GuestSessionSchema,
   SESSION_TTL_SECONDS,
   UserSessionSchema,
+  type GuestSession,
   type UserSession,
 } from "@junxef/shared";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
@@ -40,7 +43,7 @@ export class AuthService {
     private readonly config: ConfigService,
   ) {}
 
-  async register(email: string, password: string, name?: string): Promise<AuthResult> {
+  async register(email: string, password: string, name?: string, guestId?: string): Promise<AuthResult> {
     const normalized = normalizeEmail(email);
     this.assertPassword(password);
     if (await this.findByEmail(normalized)) {
@@ -55,16 +58,65 @@ export class AuthService {
       emailVerified: false,
     };
     await this.saveUser(user);
+    if (guestId) await this.claimGuest(guestId, user.id);
     return { user: publicUser(user), session: await this.createSession(user.id) };
   }
 
-  async login(email: string, password: string): Promise<AuthResult> {
+  async login(email: string, password: string, guestId?: string): Promise<AuthResult> {
     const user = await this.findByEmail(normalizeEmail(email));
     const valid = user
       ? await verifyPassword(password, user.passwordHash)
       : await verifyPassword(password, DUMMY_HASH);
     if (!user || !valid) throw new UnauthorizedException("Credenciales inválidas");
+    if (guestId) await this.claimGuest(guestId, user.id);
     return { user: publicUser(user), session: await this.createSession(user.id) };
+  }
+
+  async createGuest(): Promise<GuestSession> {
+    const now = Date.now();
+    const guest: GuestSession = GuestSessionSchema.parse({
+      id: randomBytes(32).toString("hex"),
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + GUEST_TTL_SECONDS * 1000).toISOString(),
+    });
+    await this.cache.set(`guest:${guest.id}`, JSON.stringify(guest), GUEST_TTL_SECONDS);
+    return guest;
+  }
+
+  async validateGuest(guestId: string): Promise<GuestSession | null> {
+    const raw = await this.cache.get(`guest:${guestId}`);
+    if (!raw) return null;
+    try {
+      return GuestSessionSchema.parse(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Move everything created as a guest into the real account. */
+  async claimGuest(guestId: string, userId: string): Promise<void> {
+    const key = `conversations:user:${guestId}`;
+    const raw = await this.cache.get(key);
+    if (!raw) return;
+    const ids = JSON.parse(raw) as string[];
+    for (const id of ids) {
+      const stored = await this.cache.get(`conversation:${id}`);
+      if (!stored) continue;
+      try {
+        const conversation = JSON.parse(stored) as { userId: string; worldId: string };
+        conversation.userId = userId;
+        await this.cache.set(`conversation:${id}`, JSON.stringify(conversation), 86400);
+        await this.cache.set(`world-owner:${conversation.worldId}`, userId, 30 * 24 * 60 * 60);
+      } catch {
+        // skip malformed records
+      }
+    }
+    const userKey = `conversations:user:${userId}`;
+    const userRaw = await this.cache.get(userKey);
+    const userIds = userRaw ? (JSON.parse(userRaw) as string[]) : [];
+    for (const id of ids) if (!userIds.includes(id)) userIds.push(id);
+    await this.cache.set(userKey, JSON.stringify(userIds), 86400);
+    await this.cache.del(key);
   }
 
   async validateSession(sessionId: string): Promise<UserSession | null> {
