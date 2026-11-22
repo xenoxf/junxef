@@ -19,8 +19,9 @@ const makeRunner = (llm: LlmPort) => {
   const runtime = new WorldRuntime(cache);
   const components = new ComponentRegistry();
   const tools = new ToolRegistry();
+  const narration = { synthesize: async () => undefined } as never;
   return {
-    runner: new AgentRunner(llm, cache, new InMemoryEventStream(), config, runtime, tools, components),
+    runner: new AgentRunner(llm, cache, new InMemoryEventStream(), config, runtime, tools, components, narration),
     runtime,
     cache,
   };

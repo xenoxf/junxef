@@ -13,6 +13,7 @@ import { CACHE_PORT, STREAM_PORT, type CachePort, type EventStreamPort } from ".
 import { WorldRuntime } from "../world/world-runtime";
 import { ToolRegistry } from "../tools/tool-registry";
 import { ComponentRegistry } from "../components/component-registry";
+import { NarrationService } from "../narration/narration.service";
 import type { ToolContext } from "../tools/tool-context";
 
 const MODE_SEQUENCE: AgentMode[] = [
@@ -63,6 +64,7 @@ export class AgentRunner {
     private readonly runtime: WorldRuntime,
     private readonly tools: ToolRegistry,
     private readonly components: ComponentRegistry,
+    private readonly narration: NarrationService,
   ) {}
 
   async run(input: RunInput): Promise<RunResult> {
@@ -172,6 +174,7 @@ export class AgentRunner {
         for (const op of delta.ops) {
           if (op.op === "narrate.add") {
             emit({ type: "narration", runId, segment: op.segment });
+            void this.narration.synthesize(runId, currentWorldId, op.segment);
           }
         }
       }

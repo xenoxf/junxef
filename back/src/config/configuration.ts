@@ -12,7 +12,9 @@ export interface AppConfig {
   };
   narration: {
     elevenLabsKey: string | null;
+    elevenLabsVoiceId: string;
     cartesiaKey: string | null;
+    cartesiaVoiceId: string;
   };
   corsOrigin: string;
 }
@@ -31,7 +33,9 @@ export default (): AppConfig => ({
   },
   narration: {
     elevenLabsKey: process.env.ELEVENLABS_API_KEY ?? null,
+    elevenLabsVoiceId: process.env.ELEVENLABS_VOICE_ID ?? "21m00Tcm4TlvDq8ikWAM",
     cartesiaKey: process.env.CARTESIA_API_KEY ?? null,
+    cartesiaVoiceId: process.env.CARTESIA_VOICE_ID ?? "694f9389-aac1-45b6-b726-9d9369183238",
   },
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
 });

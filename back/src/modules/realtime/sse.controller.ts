@@ -1,16 +1,11 @@
-import { Controller, Headers, Param, Sse } from "@nestjs/common";
-import { Observable } from "rxjs";
+import { Controller, Headers, Inject, Param, Sse } from "@nestjs/common";
 import type { MessageEvent } from "@nestjs/common";
+import { Observable } from "rxjs";
 import { STREAM_PORT, type EventStreamPort } from "../../domain/ports";
-import { Inject } from "@nestjs/common";
-import { AgentService } from "../agent/agent.service";
 
 @Controller()
 export class SseController {
-  constructor(
-    private readonly service: AgentService,
-    @Inject(STREAM_PORT) private readonly events: EventStreamPort,
-  ) {}
+  constructor(@Inject(STREAM_PORT) private readonly events: EventStreamPort) {}
 
   @Sse("conversations/:id/stream")
   stream(
