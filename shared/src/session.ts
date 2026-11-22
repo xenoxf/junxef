@@ -1,14 +1,18 @@
 import { z } from "zod";
 
-/** Anonymous, ephemeral session. No accounts, no PII, no cross-device sync. */
-export const AnonymousSessionSchema = z
+/** Server-side session bound to an authenticated user. */
+export const UserSessionSchema = z
   .object({
-    id: z.string().min(16),
+    id: z.string().min(32),
+    userId: z.string().min(1),
     createdAt: z.string().datetime(),
     expiresAt: z.string().datetime(),
-    ttlSeconds: z.number().int().positive(),
+    lastSeenAt: z.string().datetime(),
+    deviceLabel: z.string().optional(),
   })
   .strict();
-export type AnonymousSession = z.infer<typeof AnonymousSessionSchema>;
+export type UserSession = z.infer<typeof UserSessionSchema>;
 
-export const DEFAULT_SESSION_TTL_SECONDS = 24 * 60 * 60;
+export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const SESSION_COOKIE = "junxef_session";
+export const CSRF_COOKIE = "junxef_csrf";

@@ -8,6 +8,7 @@ import { AgentRunner, type RunResult } from "./agent-runner";
 export interface Conversation {
   id: string;
   sessionId: string;
+  userId: string;
   worldId: string;
   createdAt: string;
   lastGoal?: string;
@@ -21,16 +22,41 @@ export class AgentService {
     private readonly runner: AgentRunner,
   ) {}
 
-  async create(sessionId: string, title?: string): Promise<Conversation> {
+  async create(sessionId: string, userId: string, title?: string): Promise<Conversation> {
     const world = await this.runtime.create(sessionId, title);
     const conversation: Conversation = {
       id: `conv_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       sessionId,
+      userId,
       worldId: world.id,
       createdAt: new Date().toISOString(),
     };
     await this.save(conversation);
+    await this.addToIndex(`conversations:user:${userId}`, conversation.id);
     return conversation;
+  }
+
+  async list(userId: string): Promise<Conversation[]> {
+    const raw = await this.cache.get(`conversations:user:${userId}`);
+    const ids = raw ? (JSON.parse(raw) as string[]) : [];
+    const conversations = await Promise.all(ids.map((id) => this.cache.get(`conversation:${id}`)));
+    return conversations
+      .filter((value): value is string => Boolean(value))
+      .flatMap((value) => {
+        try {
+          return [JSON.parse(value) as Conversation];
+        } catch {
+          return [];
+        }
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  private async addToIndex(key: string, id: string): Promise<void> {
+    const raw = await this.cache.get(key);
+    const ids = raw ? (JSON.parse(raw) as string[]) : [];
+    if (!ids.includes(id)) ids.push(id);
+    await this.cache.set(key, JSON.stringify(ids), 86400);
   }
 
   async get(id: string): Promise<Conversation> {

@@ -1,10 +1,12 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
-import { RateLimitGuard } from "./modules/security/rate-limit.guard";
 import { ConfigModule } from "@nestjs/config";
 import configuration from "./config/configuration";
+import { RateLimitGuard } from "./modules/security/rate-limit.guard";
+import { AuthGuard } from "./modules/auth/auth.guard";
+import { CsrfGuard } from "./modules/auth/csrf.guard";
+import { AuthModule } from "./modules/auth/auth.module";
 import { HealthModule } from "./modules/health/health.module";
-import { SessionModule } from "./modules/session/session.module";
 import { WorldModule } from "./modules/world/world.module";
 import { ComponentsModule } from "./modules/components/components.module";
 import { ToolsModule } from "./modules/tools/tools.module";
@@ -15,7 +17,11 @@ import { PostgresModule } from "./infrastructure/postgres/postgres.module";
 import { RedisModule } from "./infrastructure/redis/redis.module";
 
 @Module({
-  providers: [{ provide: APP_GUARD, useClass: RateLimitGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: RateLimitGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+  ],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -24,8 +30,8 @@ import { RedisModule } from "./infrastructure/redis/redis.module";
     }),
     PostgresModule,
     RedisModule,
+    AuthModule,
     HealthModule,
-    SessionModule,
     WorldModule,
     ComponentsModule,
     ToolsModule,

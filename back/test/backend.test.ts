@@ -1,27 +1,18 @@
 import { describe, expect, it } from "vitest";
+import type { ConfigService } from "@nestjs/config";
 import { HealthController } from "../src/modules/health/health.controller";
-import { SessionService } from "../src/modules/session/session.service";
+import { AuthService } from "../src/modules/auth/auth.service";
 import { InMemoryCache } from "../src/infrastructure/redis/cache.adapter";
 import { InMemoryDatabase } from "../src/infrastructure/postgres/database.adapter";
 
-describe("anonymous sessions", () => {
-  it("creates an opaque, expiring session with no PII", async () => {
-    const cache = new InMemoryCache();
-    const service = new SessionService(cache);
-    const session = await service.create(60);
+const config = {
+  get: (_key: string, fallback?: unknown) => fallback,
+} as unknown as ConfigService;
 
-    expect(session.id.length).toBeGreaterThanOrEqual(16);
-    expect(session.id).not.toContain("-");
-    expect(session.ttlSeconds).toBe(60);
-    expect(Object.keys(session).sort()).toEqual(
-      ["createdAt", "expiresAt", "id", "ttlSeconds"],
-    );
-    expect((await service.find(session.id))?.id).toBe(session.id);
-
-    await service.revoke(session.id);
-    expect(await service.find(session.id)).toBeNull();
-  });
-});
+const mailer = {
+  configured: false,
+  sendPasswordReset: async () => undefined,
+} as never;
 
 describe("health", () => {
   it("reports degraded when running without external services", async () => {
@@ -32,5 +23,41 @@ describe("health", () => {
       database: { kind: "memory", reachable: false },
       cache: { kind: "memory", reachable: false },
     });
+  });
+});
+
+describe("authentication", () => {
+  it("registers, logs in and keeps a server-side session", async () => {
+    const auth = new AuthService(new InMemoryCache(), mailer, config);
+    const registered = await auth.register("User@Example.com", "password-segura-123", "Ana");
+    expect(registered.user.email).toBe("user@example.com");
+    expect("passwordHash" in registered.user).toBe(false);
+    expect(registered.session.id.length).toBeGreaterThanOrEqual(32);
+
+    const session = await auth.validateSession(registered.session.id);
+    expect(session?.userId).toBe(registered.user.id);
+    expect((await auth.listSessions(registered.user.id))).toHaveLength(1);
+
+    const loggedIn = await auth.login("user@example.com", "password-segura-123");
+    expect(loggedIn.user.id).toBe(registered.user.id);
+
+    await auth.revokeSession(registered.session.id);
+    expect(await auth.validateSession(registered.session.id)).toBeNull();
+  });
+
+  it("rejects bad credentials without revealing whether the account exists", async () => {
+    const auth = new AuthService(new InMemoryCache(), mailer, config);
+    await expect(auth.login("nobody@example.com", "wrong")).rejects.toThrow("Credenciales inválidas");
+    expect(await auth.requestPasswordReset("nobody@example.com")).toEqual({ devCode: expect.any(String) });
+  });
+
+  it("rotates a password using a one-time code", async () => {
+    const auth = new AuthService(new InMemoryCache(), mailer, config);
+    await auth.register("reset@example.com", "password-segura-123");
+    const { devCode } = await auth.requestPasswordReset("reset@example.com");
+    await auth.resetPassword("reset@example.com", devCode!, "nueva-password-456");
+    const result = await auth.login("reset@example.com", "nueva-password-456");
+    expect(result.user.email).toBe("reset@example.com");
+    await expect(auth.resetPassword("reset@example.com", devCode!, "otra-password-789")).rejects.toThrow();
   });
 });

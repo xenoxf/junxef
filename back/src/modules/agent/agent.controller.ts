@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post } from "@nestjs/common";
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Req } from "@nestjs/common";
+import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { AgentService } from "./agent.service";
 
 @Controller()
@@ -6,13 +7,18 @@ export class AgentController {
   constructor(private readonly service: AgentService) {}
 
   @Post("conversations")
-  async create(@Body() body: { sessionId: string; title?: string }): Promise<unknown> {
-    if (!body?.sessionId) throw new BadRequestException("sessionId is required");
-    return this.service.create(body.sessionId, body.title);
+  create(@Req() request: AuthenticatedRequest): Promise<unknown> {
+    return this.service.create(request.authSessionId!, request.authUser!.id);
+  }
+
+  @Get("conversations")
+  list(@Req() request: AuthenticatedRequest): Promise<unknown> {
+    return this.service.list(request.authUser!.id);
   }
 
   @Get("conversations/:id")
-  async get(@Param("id") id: string): Promise<unknown> {
+  async get(@Param("id") id: string, @Req() request: AuthenticatedRequest): Promise<unknown> {
+    await this.assertOwnership(id, request);
     const conversation = await this.service.get(id);
     const world = await this.service.worldFor(id);
     return { conversation, world };
@@ -20,12 +26,21 @@ export class AgentController {
 
   @Post("conversations/:id/messages")
   @HttpCode(202)
-  message(
+  async message(
     @Param("id") id: string,
     @Body() body: { text: string; imageDataUrl?: string },
-  ): { runId: string; accepted: boolean } {
+    @Req() request: AuthenticatedRequest,
+  ): Promise<{ runId: string; accepted: boolean }> {
     if (!body?.text) throw new BadRequestException("text is required");
+    await this.assertOwnership(id, request);
     return { runId: this.service.startRun(id, body.text, body.imageDataUrl), accepted: true };
+  }
+
+  private async assertOwnership(id: string, request: AuthenticatedRequest): Promise<void> {
+    const conversation = await this.service.get(id);
+    if (conversation.userId !== request.authUser!.id) {
+      throw new ForbiddenException("No tienes acceso a esa conversación");
+    }
   }
 
   @Get("runs/:runId/events")

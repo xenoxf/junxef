@@ -17,6 +17,13 @@ export interface AppConfig {
     cartesiaVoiceId: string;
   };
   corsOrigin: string;
+  auth: {
+    cookieSecure: boolean;
+    sessionTtlSeconds: number;
+    passwordMinLength: number;
+    smtpUrl: string | null;
+    mailFrom: string;
+  };
 }
 
 export default (): AppConfig => ({
@@ -38,4 +45,11 @@ export default (): AppConfig => ({
     cartesiaVoiceId: process.env.CARTESIA_VOICE_ID ?? "694f9389-aac1-45b6-b726-9d9369183238",
   },
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
+  auth: {
+    cookieSecure: process.env.COOKIE_SECURE === "true",
+    sessionTtlSeconds: Number(process.env.SESSION_TTL_SECONDS ?? 30 * 24 * 60 * 60),
+    passwordMinLength: Number(process.env.PASSWORD_MIN_LENGTH ?? 12),
+    smtpUrl: process.env.SMTP_URL ?? null,
+    mailFrom: process.env.MAIL_FROM ?? "no-reply@junxef.local",
+  },
 });

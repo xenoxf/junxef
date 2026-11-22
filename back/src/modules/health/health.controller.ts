@@ -1,7 +1,9 @@
 import { Controller, Get, Inject } from "@nestjs/common";
 import { CACHE_PORT, DATABASE_PORT, type CachePort, type DatabasePort } from "../../domain/ports";
+import { Public } from "../auth/public.decorator";
 
 @Controller("health")
+@Public()
 export class HealthController {
   constructor(
     @Inject(DATABASE_PORT) private readonly database: DatabasePort,

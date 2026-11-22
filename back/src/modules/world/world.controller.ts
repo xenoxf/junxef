@@ -1,5 +1,6 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, Req } from "@nestjs/common";
 import { WorldDeltaSchema, type WorldDelta } from "@junxef/shared";
+import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { WorldRuntime } from "./world-runtime";
 
 @Controller("worlds")
@@ -7,11 +8,8 @@ export class WorldController {
   constructor(private readonly runtime: WorldRuntime) {}
 
   @Post()
-  async create(
-    @Body() body: { sessionId: string; title?: string },
-  ): Promise<unknown> {
-    if (!body?.sessionId) throw new BadRequestException("sessionId is required");
-    return this.runtime.create(body.sessionId, body.title);
+  async create(@Req() request: AuthenticatedRequest): Promise<unknown> {
+    return this.runtime.create(request.authSessionId!);
   }
 
   @Get(":id")
