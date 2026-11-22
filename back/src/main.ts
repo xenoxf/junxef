@@ -2,12 +2,14 @@ import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { WsAdapter } from "@nestjs/platform-ws";
+import helmet from "helmet";
 import { AppModule } from "./app.module";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
 
+  app.use(helmet({ contentSecurityPolicy: false }));
   app.useWebSocketAdapter(new WsAdapter(app));
   app.setGlobalPrefix(config.get<string>("apiPrefix") ?? "/api/v1");
   app.enableCors({

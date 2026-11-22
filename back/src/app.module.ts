@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { RateLimitGuard } from "./modules/security/rate-limit.guard";
 import { ConfigModule } from "@nestjs/config";
 import configuration from "./config/configuration";
 import { HealthModule } from "./modules/health/health.module";
@@ -13,6 +15,7 @@ import { PostgresModule } from "./infrastructure/postgres/postgres.module";
 import { RedisModule } from "./infrastructure/redis/redis.module";
 
 @Module({
+  providers: [{ provide: APP_GUARD, useClass: RateLimitGuard }],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,

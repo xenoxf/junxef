@@ -11,6 +11,7 @@ import {
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
 import { reduceWorld } from "./world-reducer";
 import { sanitizeDelta } from "./sanitize";
+import { sanitizeEntity } from "../security/svg-sanitizer";
 
 export interface WorldEvent {
   worldId: string;
@@ -67,6 +68,9 @@ export class WorldRuntime {
       );
     }
     const { delta: clean, warnings } = sanitizeDelta(current, parsed);
+    clean.ops = clean.ops.map((op) =>
+      op.op === "entity.create" ? { ...op, entity: sanitizeEntity(op.entity) } : op,
+    );
     if (clean.ops.length === 0) return { world: current, warnings };
 
     const next = reduceWorld(current, clean);
