@@ -47,7 +47,27 @@ docker compose up --build
 
 ## Configuración
 
-Ver `.env.example`. Sin `OPENROUTER_API_KEY` se usa un agente local determinista para desarrollo. Sin keys de TTS la narración cae a Web Speech en el navegador. Con ambas keys de ElevenLabs y Cartesia, ElevenLabs es primario y Cartesia failover.
+Ver `.env.example`. **OpenRouter es la única API externa del producto** y solo se usan modelos gratuitos (`...:free`): planeo y revisión con `nvidia/nemotron-3-ultra-550b-a55b:free` / `nvidia/nemotron-3.5-super-vl:free` (visión), construcción con `nvidia/nemotron-3.5-lightning:free`. Hay una cadena de modelos de respaldo ante 429/5xx.
+
+La narración se sintetiza **en el navegador** (Web Speech como puente, Kokoro local como mejora); el backend nunca llama a proveedores de voz. Sin `OPENROUTER_API_KEY` se usa un agente local determinista para desarrollo y tests.
+
+### Pruebas con LLM
+
+```bash
+pnpm build
+node back/dist/main.js &        # con OPENROUTER_API_KEY en .env
+pnpm test:llm                   # 4 prompts reales contra modelos free
+```
+
+Si se agota la cuota diaria de modelos gratuitos, se puede ejercitar el ciclo completo sin consumirla:
+
+```bash
+node scripts/fake-openrouter.mjs &
+OPENROUTER_BASE_URL=http://127.0.0.1:4100/api/v1 PORT=3002 node back/dist/main.js &
+TEST_API=http://127.0.0.1:3002/api/v1 pnpm test:llm
+```
+
+> Los providers gratuitos rechazan nombres de herramientas con punto. El adaptador convierte `plan.write` → `plan_write` al enviar y vuelve a `plan.write` al recibir; el registro también acepta la forma con guion bajo por defensividad.
 
 ## Entrada al producto y autentificación
 

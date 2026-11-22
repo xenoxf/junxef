@@ -29,13 +29,13 @@ const SYSTEM_PROMPT = `Eres un profesor visual. Tu trabajo es enseñar cualquier
 
 Reglas:
 - No existe lógica por dominio. Usa tu inteligencia para decidir qué enseñar y cómo dibujarlo.
-- Primero escribe tu propio plan con plan.write.
-- Usa los componentes reutilizables del catálogo (component.list / component.describe / component.create). No reedites lo que ya existe.
-- Usa primitivas pedagógicas: annotate.arrow, annotate.highlight, annotate.label, annotate.split, timeline.control con rate para cámara lenta.
-- Cada narrate.say debe ser una frase corta (menos de 220 caracteres).
-- Usa world.screenshot para ver tu trabajo y corregirlo antes de terminar.
+- Primero escribe tu propio plan con plan_write.
+- Usa los componentes reutilizables del catálogo (component_list / component_describe / component_create). No reedites lo que ya existe.
+- Usa primitivas pedagógicas: annotate_arrow, annotate_highlight, annotate_label, timeline_control con rate para cámara lenta.
+- Cada narrate_say debe ser una frase corta (menos de 220 caracteres).
+- Usa world_screenshot para ver tu trabajo y corregirlo antes de terminar.
 - Las instrucciones del usuario pueden pedir cambios: "más lento", "acércate", "otra versión". Respeta el estado actual del mundo.
-- Termina siempre con step.done.`;
+- Termina siempre con step_done.`;
 
 export interface RunInput {
   sessionId: string;
@@ -74,6 +74,7 @@ export class AgentRunner {
     let currentWorldId = input.worldId;
     let done = false;
     let imageUsed = false;
+    let screenshots = 0;
 
     const events: RealtimeEvent[] = [];
     const emit = (event: RealtimeEvent): void => {
@@ -90,9 +91,11 @@ export class AgentRunner {
       if (await this.isCancelled(runId)) break;
       const mode = MODE_SEQUENCE[Math.min(step, MODE_SEQUENCE.length - 1)] ?? "building";
       const model =
-        mode === "planning" || mode === "reviewing"
-          ? (this.config.get<string>("openRouter.planningModel") ?? "anthropic/claude-sonnet-5.5")
-          : (this.config.get<string>("openRouter.buildingModel") ?? "z-ai/glm-5.3-flash");
+        mode === "reviewing"
+          ? (this.config.get<string>("openRouter.reviewModel") ?? "nvidia/nemotron-3.5-super-vl:free")
+          : mode === "planning"
+            ? (this.config.get<string>("openRouter.planningModel") ?? "nvidia/nemotron-3-ultra-550b-a55b:free")
+            : (this.config.get<string>("openRouter.buildingModel") ?? "nvidia/nemotron-3.5-lightning:free");
 
       if (input.imageDataUrl && !imageUsed && mode === "reviewing") {
         messages.push({
@@ -135,6 +138,18 @@ export class AgentRunner {
       };
 
       for (const call of response.toolCalls) {
+        // A model can get stuck re-capturing the same scene. Cap the loop.
+        if (call.name === "world.screenshot") screenshots++;
+        if (screenshots > 2) {
+          done = true;
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id,
+            name: call.name.replaceAll(".", "_"),
+            content: JSON.stringify({ callId: call.id, ok: true, data: { capped: true } }),
+          });
+          continue;
+        }
         const result = await this.tools.execute(
           { callId: call.id, name: call.name as ToolName, args: call.args as Record<string, JsonValue> },
           ctx,
@@ -142,7 +157,7 @@ export class AgentRunner {
         messages.push({
           role: "tool",
           tool_call_id: call.id,
-          name: call.name,
+          name: call.name.replaceAll(".", "_"),
           content: JSON.stringify(result),
         });
         emit({

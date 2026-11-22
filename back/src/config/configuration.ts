@@ -9,6 +9,8 @@ export interface AppConfig {
     baseUrl: string;
     planningModel: string;
     buildingModel: string;
+    reviewModel: string;
+    fallbackModels: string[];
   };
   narration: {
     elevenLabsKey: string | null;
@@ -35,8 +37,14 @@ export default (): AppConfig => ({
   openRouter: {
     apiKey: process.env.OPENROUTER_API_KEY ?? null,
     baseUrl: process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
-    planningModel: process.env.PLANNING_MODEL ?? "anthropic/claude-sonnet-5.5",
-    buildingModel: process.env.BUILDING_MODEL ?? "z-ai/glm-5.3-flash",
+    planningModel: process.env.PLANNING_MODEL ?? "nvidia/nemotron-3-ultra-550b-a55b:free",
+    buildingModel: process.env.BUILDING_MODEL ?? "nvidia/nemotron-3.5-lightning:free",
+    reviewModel: process.env.REVIEW_MODEL ?? "nvidia/nemotron-3.5-super-vl:free",
+    fallbackModels: (process.env.FALLBACK_MODELS ??
+      "recursive/flint-v1.0:free,nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-ultra-550b-a55b:free")
+      .split(",")
+      .map((model) => model.trim())
+      .filter(Boolean),
   },
   narration: {
     elevenLabsKey: process.env.ELEVENLABS_API_KEY ?? null,

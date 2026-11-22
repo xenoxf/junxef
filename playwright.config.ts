@@ -19,7 +19,8 @@ export default defineConfig({
       url: "http://127.0.0.1:3001/api/v1/health",
       reuseExistingServer: true,
       timeout: 60_000,
-      env: { PORT: "3001" },
+      // Deterministic E2E: force the local mock agent, never call a real LLM.
+      env: { PORT: "3001", OPENROUTER_API_KEY: "" },
     },
     {
       command: "pnpm --filter @junxef/front dev",

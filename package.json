@@ -10,7 +10,8 @@
     "test": "turbo run test",
     "lint": "eslint .",
     "typecheck": "turbo run typecheck",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:llm": "node scripts/llm-smoke.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

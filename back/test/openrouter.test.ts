@@ -1,0 +1,85 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ConfigService } from "@nestjs/config";
+import { OpenRouterAdapter } from "../src/infrastructure/llm/openrouter.adapter";
+
+const config = {
+  get: (key: string, fallback?: unknown) => {
+    if (key === "openRouter.apiKey") return "test-key";
+    if (key === "openRouter.baseUrl") return "https://openrouter.ai/api/v1";
+    if (key === "openRouter.fallbackModels") return [];
+    return fallback;
+  },
+} as unknown as ConfigService;
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("OpenRouter adapter", () => {
+  it("maps sanitized tool names back to dotted names", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: "assistant",
+                  content: "",
+                  tool_calls: [
+                    {
+                      id: "call_1",
+                      type: "function",
+                      function: { name: "component_create", arguments: '{"name":"speechBubble"}' },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    const adapter = new OpenRouterAdapter(config);
+    const result = await adapter.act({
+      model: "free-model:free",
+      messages: [{ role: "user", content: "hola" }],
+      tools: [{ type: "function", function: { name: "component.create", description: "Create", parameters: {} } }],
+    });
+
+    expect(result.toolCalls).toHaveLength(1);
+    expect(result.toolCalls[0]?.name).toBe("component.create");
+    const body = JSON.parse((vi.mocked(fetch).mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(body.tools[0].function.name).toBe("component_create");
+  });
+
+  it("retries the next free model on 429", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "rate limited" } }), { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const withFallback = {
+      get: (key: string, fallback?: unknown) => {
+        if (key === "openRouter.apiKey") return "test-key";
+        if (key === "openRouter.fallbackModels") return ["backup:free"];
+        return fallback;
+      },
+    } as unknown as ConfigService;
+
+    const result = await new OpenRouterAdapter(withFallback).act({
+      model: "primary:free",
+      messages: [{ role: "user", content: "hola" }],
+      tools: [],
+    });
+    expect(result.text).toBe("ok");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

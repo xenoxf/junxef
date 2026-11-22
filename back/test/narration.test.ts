@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { TtsPort, TtsRequest } from "../src/domain/tts-port";
-import { FallbackTts, LocalOnlyTts } from "../src/infrastructure/tts/tts.adapters";
+import type { TtsRequest } from "../src/domain/tts-port";
+import { LocalOnlyTts } from "../src/infrastructure/tts/tts.adapters";
 import { NarrationBus } from "../src/modules/realtime/narration-bus";
 import { NarrationService } from "../src/modules/narration/narration.service";
 import { InMemoryCache } from "../src/infrastructure/redis/cache.adapter";
@@ -8,17 +8,13 @@ import { WorldRuntime } from "../src/modules/world/world-runtime";
 import type { AudioEvent, NarrationSegment } from "@junxef/shared";
 
 describe("TTS pipeline", () => {
-  it("falls back to the secondary provider", async () => {
-    const failing: TtsPort = {
-      provider: "broken",
-      synthesize: async () => {
-        throw new Error("down");
-      },
-    };
+  it("keeps narration local: no external TTS provider", async () => {
     const local = new LocalOnlyTts();
-    const fallback = new FallbackTts(failing, local);
-    const result = await fallback.synthesize({ text: "hola", segmentId: "s1" } as TtsRequest);
-    expect(result.provider).toBe("local-browser");
+    const result = await local.synthesize({ text: "hola", segmentId: "s1" } as TtsRequest);
+    expect(result.provider).toBe("browser-local");
+    const chunks = [];
+    for await (const chunk of result.chunks) chunks.push(chunk);
+    expect(chunks).toHaveLength(0);
   });
 
   it("broadcasts audio lifecycle events and updates the world", async () => {

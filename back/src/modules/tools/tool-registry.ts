@@ -127,8 +127,12 @@ export class ToolRegistry {
   }
 
   async execute(input: ToolCall, ctx: ToolContext): Promise<ToolResult> {
-    const parsedName = ToolNameSchema.safeParse(input.name);
-    if (!parsedName.success) {
+    const direct = ToolNameSchema.safeParse(input.name);
+    const dotted = input.name.includes("_")
+      ? ToolNameSchema.safeParse(input.name.replaceAll("_", "."))
+      : null;
+    const parsedName = direct.success ? direct : dotted;
+    if (!parsedName || !parsedName.success) {
       return this.failure(input.callId, "UNKNOWN_TOOL", `Unknown tool: ${input.name}`);
     }
     const name = parsedName.data;
