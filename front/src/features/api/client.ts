@@ -35,6 +35,26 @@ export async function sendMessage(
   });
 }
 
+export interface ComponentSummary {
+  name: string;
+  title: string;
+  parts: string[];
+}
+
+export async function listComponents(): Promise<ComponentSummary[]> {
+  return request<ComponentSummary[]>("/components?format=concise");
+}
+
+export async function uploadSnapshot(
+  worldId: string,
+  snapshot: { dataUrl: string; width: number; height: number; capturedAt: string },
+): Promise<void> {
+  await request(`/worlds/${worldId}/snapshot`, {
+    method: "POST",
+    body: JSON.stringify(snapshot),
+  });
+}
+
 export async function getWorld(conversationId: string): Promise<World | null> {
   const data = await request<{ world: World | null }>(`/conversations/${conversationId}`);
   return data.world;

@@ -29,6 +29,20 @@ export class WorldController {
     return this.runtime.apply(delta);
   }
 
+  @Post(":id/snapshot")
+  async snapshot(@Param("id") id: string, @Body() body: unknown): Promise<unknown> {
+    try {
+      return await this.runtime.saveSnapshot(id, body);
+    } catch {
+      throw new BadRequestException("Invalid snapshot");
+    }
+  }
+
+  @Get(":id/snapshot")
+  async getSnapshot(@Param("id") id: string): Promise<unknown> {
+    return (await this.runtime.getSnapshot(id)) ?? { error: "SNAPSHOT_NOT_FOUND" };
+  }
+
   @Get(":id/events")
   async events(@Param("id") id: string, @Query("after") after?: string): Promise<unknown> {
     const value = Number(after ?? 0);

@@ -1,6 +1,13 @@
 import { Inject, Injectable, ConflictException, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import { WorldSchema, WorldDeltaSchema, type World, type WorldDelta } from "@junxef/shared";
+import {
+  WorldSchema,
+  WorldDeltaSchema,
+  WorldSnapshotSchema,
+  type World,
+  type WorldDelta,
+  type WorldSnapshot,
+} from "@junxef/shared";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
 import { reduceWorld } from "./world-reducer";
 import { sanitizeDelta } from "./sanitize";
@@ -73,6 +80,26 @@ export class WorldRuntime {
     await this.persist(next);
     await this.appendEvent(event);
     return { world: next, warnings };
+  }
+
+  async saveSnapshot(worldId: string, input: unknown): Promise<WorldSnapshot> {
+    await this.require(worldId);
+    const snapshot = WorldSnapshotSchema.parse({
+      ...(input as Record<string, unknown>),
+      worldId,
+    });
+    await this.cache.set(`snapshot:${worldId}`, JSON.stringify(snapshot), 3600);
+    return snapshot;
+  }
+
+  async getSnapshot(worldId: string): Promise<WorldSnapshot | null> {
+    const raw = await this.cache.get(`snapshot:${worldId}`);
+    if (!raw) return null;
+    try {
+      return WorldSnapshotSchema.parse(JSON.parse(raw));
+    } catch {
+      return null;
+    }
   }
 
   async events(worldId: string, afterRevision = 0): Promise<WorldEvent[]> {

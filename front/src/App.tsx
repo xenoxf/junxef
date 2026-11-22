@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createConversation, createSession, getWorld, sendMessage, subscribeToEvents } from "./features/api/client";
+import {
+  createConversation,
+  createSession,
+  getWorld,
+  sendMessage,
+  subscribeToEvents,
+  uploadSnapshot,
+} from "./features/api/client";
+import { ComponentPalette } from "./features/components/component-palette";
 import { createStage } from "./features/scene/create-stage";
 import type { Stage } from "./features/scene/stage";
 import { AudioScheduler, speakWithBrowser } from "./features/narration/audio-scheduler";
@@ -95,6 +103,18 @@ export function App() {
     [busy, ensureConversation, store],
   );
 
+  const capture = async (): Promise<void> => {
+    if (!store.world) return;
+    const dataUrl = await stage.current?.capture();
+    if (!dataUrl) return;
+    await uploadSnapshot(store.world.id, {
+      dataUrl,
+      width: store.world.viewport.width,
+      height: store.world.viewport.height,
+      capturedAt: new Date().toISOString(),
+    });
+  };
+
   const stepEvents = store.events.filter((event) => event.type === "step");
 
   return (
@@ -108,6 +128,11 @@ export function App() {
       <main className="layout">
         <section className="chat-panel">
           <div className="panel-title">Profesor visual</div>
+          <ComponentPalette
+            onPick={(name) =>
+              void launch(`Usa el componente ${name} para explicar el tema y anime sus partes.`)
+            }
+          />
           <div className="messages">
             {store.events.length === 0 && (
               <div className="empty">
@@ -169,6 +194,7 @@ export function App() {
             >
               Repetir despacio
             </button>
+            <button onClick={() => void capture()}>Capturar escena</button>
             <span className="revision">rev {store.world?.revision ?? 0}</span>
           </div>
         </section>
