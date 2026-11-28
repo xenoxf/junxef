@@ -1,4 +1,4 @@
-import type { AudioEvent, RealtimeEvent, World } from "@junxef/shared";
+import type { AudioEvent, RealtimeEvent, World, WorldDelta } from "@junxef/shared";
 import { log, logDev, logError } from "../debug/log";
 
 const API = "/api/v1";
@@ -122,6 +122,11 @@ export const conversationsApi = {
   setArchived: (id: string, archived: boolean) =>
     request<Conversation>(`/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ archived }) }),
   remove: (id: string) => request<{ removed: boolean }>(`/conversations/${id}`, { method: "DELETE" }),
+};
+
+export const worldApi = {
+  applyDelta: (worldId: string, delta: WorldDelta) =>
+    request<{ world: World }>(`/worlds/${worldId}/deltas`, { method: "POST", body: JSON.stringify(delta) }),
 };
 
 export async function getWorld(conversationId: string): Promise<World | null> {

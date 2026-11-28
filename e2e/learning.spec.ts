@@ -31,6 +31,13 @@ test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Reproducir lección" })).toBeVisible();
   await page.getByRole("button", { name: "Reproducir lección" }).click();
 
+  // Scene entities are selectable and can be sent back to the agent for explanation.
+  await page.locator(".canvas-stage svg [data-entity]").first().click({ force: true });
+  await expect(page.locator(".selection-bar")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Explicar" })).toBeVisible();
+  await page.getByRole("button", { name: "Deseleccionar" }).click();
+  await expect(page.locator(".selection-bar")).toHaveCount(0);
+
   await page.locator(".sidebar-foot button").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Crear cuenta" }).click();

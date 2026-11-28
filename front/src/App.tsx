@@ -8,6 +8,7 @@ import {
 } from "./features/api/client";
 import { createStage } from "./features/scene/create-stage";
 import { isPiperWebEnabled, setPiperWebEnabled } from "./features/narration/piper-web";
+import { worldApi } from "./features/api/client";
 import type { Stage } from "./features/scene/stage";
 import { AudioScheduler } from "./features/narration/audio-scheduler";
 import { AuthModal } from "./features/auth/auth-modal";
@@ -71,6 +72,7 @@ export function App() {
   const [piperEnabled, setPiperEnabled] = useState(() => isPiperWebEnabled());
   const [lessonQuery, setLessonQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [selectedEntity, setSelectedEntity] = useState<{ id: string; label: string } | null>(null);
 
   const running = status === "running" || status === "starting";
 
@@ -187,6 +189,46 @@ export function App() {
     };
   }, []);
 
+  const applyUserDelta = async (ops: Array<Record<string, unknown>>): Promise<void> => {
+    const current = useAppStore.getState().world;
+    if (!current) return;
+    try {
+      const response = await worldApi.applyDelta(current.id, {
+        type: "world_delta",
+        worldId: current.id,
+        revision: current.revision + 1,
+        source: "user",
+        ops,
+      } as never);
+      if (response?.world) useAppStore.getState().setWorld(response.world);
+    } catch (cause) {
+      logError("stage", "no se pudo aplicar el cambio del usuario", cause);
+    }
+  };
+
+  const handleSelect = (id: string | null): void => {
+    if (!id) {
+      setSelectedEntity(null);
+      return;
+    }
+    const entity = useAppStore.getState().world?.entities[id];
+    setSelectedEntity({ id, label: entity?.meta?.label ?? entity?.meta?.component ?? id });
+  };
+
+  const handleMove = (id: string, x: number, y: number): void => {
+    void applyUserDelta([{ op: "entity.update", id, patch: { transform: { x, y } } }]);
+  };
+
+  const handleCamera = (x: number, y: number, zoom: number): void => {
+    void applyUserDelta([{ op: "camera.set", x, y, zoom }]);
+  };
+
+  const handleExplain = (id: string): void => {
+    const entity = useAppStore.getState().world?.entities[id];
+    const label = entity?.meta?.label ?? entity?.meta?.component ?? id;
+    void launch(`Explícame este elemento de la escena: ${label}`);
+  };
+
   useEffect(() => {
     let cancelled = false;
     let unsubscribe: (() => void) | null = null;
@@ -198,6 +240,12 @@ export function App() {
       }
       stage.current = created;
       if (stageHost.current) created.mount(stageHost.current);
+      created.setInteraction?.({
+        onSelect: handleSelect,
+        onMove: handleMove,
+        onCamera: handleCamera,
+        onExplain: handleExplain,
+      });
       log("stage", "escenario montado");
       unsubscribe = created.onTick((timeMs) => {
         scheduler.current?.sync(timeMs, created.isPlaying());
@@ -647,6 +695,13 @@ export function App() {
           </div>
         )}
 
+        {selectedEntity && (
+          <div className="selection-bar" role="status">
+            <span>Seleccionado: <strong>{selectedEntity.label}</strong></span>
+            <button type="button" onClick={() => handleExplain(selectedEntity.id)}>Explicar</button>
+            <button type="button" aria-label="Deseleccionar" onClick={() => stage.current?.clearSelection?.()}>×</button>
+          </div>
+        )}
         {caption && <p className="space-caption" aria-live="polite">{caption}</p>}
         {transcript.length > 0 && (
           <ol className="lesson-transcript" aria-label="Transcripción de la lección">

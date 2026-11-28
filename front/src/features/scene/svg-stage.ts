@@ -7,7 +7,7 @@ import {
   type Entity,
   type World,
 } from "@junxef/shared";
-import type { Stage } from "./stage";
+import type { Stage, StageInteraction } from "./stage";
 import { PlaybackClock } from "./playback-clock";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -259,6 +259,99 @@ export class SvgStage implements Stage {
   private readonly targets = new Map<string, Target>();
   private readonly unsubscribeClock: () => void;
   private cameraProxy = { x: 0, y: 0, zoom: 1, rotation: 0 };
+  private interaction: StageInteraction | null = null;
+  private selectedId: string | null = null;
+  private drag: { id: string; startX: number; startY: number; originX: number; originY: number } | null = null;
+  private pan: { startX: number; startY: number; cameraX: number; cameraY: number } | null = null;
+
+  setInteraction(handlers: StageInteraction): void {
+    this.interaction = handlers;
+  }
+
+  clearSelection(): void {
+    this.select(null);
+  }
+
+  private toSvgPoint(clientX: number, clientY: number): { x: number; y: number } {
+    const svg = this.svg;
+    if (!svg) return { x: clientX, y: clientY };
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return { x: clientX, y: clientY };
+    const local = point.matrixTransform(matrix.inverse());
+    return { x: local.x, y: local.y };
+  }
+
+  private readonly onEntityPointerDown = (event: PointerEvent, entityId: string): void => {
+    event.stopPropagation();
+    const entity = this.world?.entities[entityId];
+    if (!entity || !this.interaction?.onMove) return;
+    const point = this.toSvgPoint(event.clientX, event.clientY);
+    this.drag = {
+      id: entityId,
+      startX: point.x,
+      startY: point.y,
+      originX: entity.transform.x,
+      originY: entity.transform.y,
+    };
+    (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+    this.select(entityId);
+  };
+
+  private readonly onEntityPointerMove = (event: PointerEvent): void => {
+    if (!this.drag) return;
+    const point = this.toSvgPoint(event.clientX, event.clientY);
+    const scale = this.cameraProxy.zoom || 1;
+    this.interaction?.onMove?.(
+      this.drag.id,
+      this.drag.originX + (point.x - this.drag.startX) / scale,
+      this.drag.originY + (point.y - this.drag.startY) / scale,
+    );
+  };
+
+  private readonly onEntityPointerUp = (): void => {
+    this.drag = null;
+  };
+
+  private readonly onCanvasPointerDown = (event: PointerEvent): void => {
+    if (event.target !== this.svg) return;
+    this.select(null);
+    if (!this.interaction?.onCamera) return;
+    const point = this.toSvgPoint(event.clientX, event.clientY);
+    this.pan = { startX: point.x, startY: point.y, cameraX: this.cameraProxy.x, cameraY: this.cameraProxy.y };
+  };
+
+  private readonly onCanvasPointerMove = (event: PointerEvent): void => {
+    if (!this.pan || !this.interaction?.onCamera) return;
+    const point = this.toSvgPoint(event.clientX, event.clientY);
+    this.interaction.onCamera(
+      this.pan.cameraX - (point.x - this.pan.startX),
+      this.pan.cameraY - (point.y - this.pan.startY),
+      this.cameraProxy.zoom,
+    );
+  };
+
+  private readonly onCanvasPointerUp = (): void => {
+    this.pan = null;
+  };
+
+  private readonly onWheel = (event: WheelEvent): void => {
+    if (!this.interaction?.onCamera) return;
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+    const zoom = Math.min(4, Math.max(0.3, this.cameraProxy.zoom * factor));
+    this.interaction.onCamera(this.cameraProxy.x, this.cameraProxy.y, zoom);
+  };
+
+  private select(id: string | null): void {
+    this.selectedId = id;
+    for (const [key, target] of this.targets) {
+      if (!key.includes("::")) target.group.dataset.selected = key === id ? "true" : "false";
+    }
+    this.interaction?.onSelect?.(id);
+  }
 
   constructor() {
     this.unsubscribeClock = this.clock.onTick((timeMs) => {
@@ -276,6 +369,11 @@ export class SvgStage implements Stage {
     svg.style.background = "transparent";
     container.replaceChildren(svg);
     this.svg = svg;
+    svg.addEventListener("pointerdown", this.onCanvasPointerDown);
+    svg.addEventListener("pointermove", this.onCanvasPointerMove);
+    svg.addEventListener("pointerup", this.onCanvasPointerUp);
+    svg.addEventListener("pointercancel", this.onCanvasPointerUp);
+    svg.addEventListener("wheel", this.onWheel, { passive: false });
   }
 
   render(world: World): void {
@@ -340,6 +438,16 @@ export class SvgStage implements Stage {
     visited.add(entity.id);
     const group = document.createElementNS(SVG_NS, "g");
     group.dataset.entity = entity.id;
+    group.dataset.selected = entity.id === this.selectedId ? "true" : "false";
+    group.style.cursor = "pointer";
+    group.addEventListener("pointerdown", (event) => this.onEntityPointerDown(event, entity.id));
+    group.addEventListener("pointermove", this.onEntityPointerMove);
+    group.addEventListener("pointerup", this.onEntityPointerUp);
+    group.addEventListener("pointercancel", this.onEntityPointerUp);
+    group.addEventListener("dblclick", (event) => {
+      event.stopPropagation();
+      this.interaction?.onExplain?.(entity.id);
+    });
     parent.appendChild(group);
     applyFilter(group, entity);
     const target: Target = {
@@ -563,6 +671,11 @@ export class SvgStage implements Stage {
   }
 
   destroy(): void {
+    this.svg?.removeEventListener("pointerdown", this.onCanvasPointerDown);
+    this.svg?.removeEventListener("pointermove", this.onCanvasPointerMove);
+    this.svg?.removeEventListener("pointerup", this.onCanvasPointerUp);
+    this.svg?.removeEventListener("pointercancel", this.onCanvasPointerUp);
+    this.svg?.removeEventListener("wheel", this.onWheel);
     this.clear();
     this.unsubscribeClock();
     this.clock.destroy();
