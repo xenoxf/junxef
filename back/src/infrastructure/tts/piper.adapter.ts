@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { WordTiming } from "@junxef/shared";
 import type { TtsChunk, TtsPort, TtsRequest, TtsResult } from "../../domain/tts-port.js";
+import { alignWords } from "./word-aligner.js";
 
 const CHUNK_BYTES = 16_384;
 
@@ -68,6 +69,8 @@ export class PiperTtsAdapter implements TtsPort {
       if (wav.length < 44) throw new Error("Piper no produjo audio");
       const sampleRate = readSampleRate(wav);
       const estimatedMs = Math.round(((wav.length - 44) / (sampleRate * 2)) * 1000);
+      const aligned = await alignWords(wav, request.text, sampleRate);
+      const timings = aligned ?? estimateWordTimings(request.text, estimatedMs);
       const chunks: TtsChunk[] = [];
       for (let index = 0, offset = 44; offset < wav.length; index++, offset += CHUNK_BYTES) {
         chunks.push({ index, data: wav.subarray(offset, Math.min(offset + CHUNK_BYTES, wav.length)) });
@@ -79,7 +82,7 @@ export class PiperTtsAdapter implements TtsPort {
         chunks: (async function* () {
           for (const chunk of chunks) yield chunk;
         })(),
-        wordTimings: estimateWordTimings(request.text, estimatedMs),
+        wordTimings: timings,
         durationMs: Math.max(900, estimatedMs),
       };
     } finally {

@@ -16,6 +16,8 @@ services:
       JINA_READER: ${JINA_READER:-on}
       PIPER_BINARY: ${PIPER_BINARY:-piper}
       PIPER_MODEL: ${PIPER_MODEL:-}
+      FORCED_ALIGNMENT: ${FORCED_ALIGNMENT:-off}
+      FORCED_ALIGNMENT_QUANTIZED: ${FORCED_ALIGNMENT_QUANTIZED:-true}
     ports:
       - "3001:3001"
     depends_on:

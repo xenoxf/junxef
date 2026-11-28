@@ -2,6 +2,7 @@ import {
   estimateNarrationMs,
   type AudioEvent,
   type NarrationSegment,
+  type WordTiming,
   type World,
 } from "@junxef/shared";
 import { NarrationSocket } from "../api/client";
@@ -10,7 +11,35 @@ import { isPiperWebEnabled, synthesizeWithPiperWeb } from "./piper-web";
 
 const FALLBACK_DELAY_MS = 900;
 
-export function speakWithBrowser(text: string, rate = 1, language = "es-ES"): SpeechSynthesisUtterance | null {
+export function timingsFromBoundaries(
+  text: string,
+  boundaries: Array<{ charIndex: number; atMs: number }>,
+): WordTiming[] {
+  const words = [...text.matchAll(/\S+/g)].map((match) => ({
+    word: match[0],
+    start: match.index ?? 0,
+  }));
+  let cursor = 0;
+  return words.map((entry, index) => {
+    const start =
+      boundaries.find((boundary) => boundary.charIndex >= entry.start && boundary.charIndex < entry.start + entry.word.length)?.atMs ??
+      boundaries[index]?.atMs ??
+      cursor;
+    const end = Math.max(
+      start,
+      boundaries[index + 1]?.atMs ?? start + Math.max(120, entry.word.length * 70),
+    );
+    cursor = end;
+    return { word: entry.word, startMs: Math.round(start), endMs: Math.round(end) };
+  });
+}
+
+export function speakWithBrowser(
+  text: string,
+  rate = 1,
+  language = "es-ES",
+  onBoundary?: (charIndex: number) => void,
+): SpeechSynthesisUtterance | null {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     log("voz", "Web Speech no disponible");
     return null;
@@ -25,6 +54,9 @@ export function speakWithBrowser(text: string, rate = 1, language = "es-ES"): Sp
     voices.find((voice) => voice.lang.toLowerCase() === language.toLowerCase()) ??
     voices.find((voice) => voice.lang.toLowerCase().startsWith(language.slice(0, 2).toLowerCase()));
   if (match) utterance.voice = match;
+  if (onBoundary) {
+    utterance.onboundary = (event) => onBoundary(event.charIndex);
+  }
   window.speechSynthesis.speak(utterance);
   return utterance;
 }
@@ -99,6 +131,7 @@ export class AudioScheduler {
   constructor(
     private readonly onCaption: (text: string | null) => void,
     private readonly rate: () => number,
+    private readonly onWords?: (timings: WordTiming[], text: string, startMs: number) => void,
   ) {
     this.rateValue = this.rate();
   }
@@ -253,8 +286,15 @@ export class AudioScheduler {
       void this.usePiperWeb(segment, offsetMs);
       return;
     }
-    const utterance = speakWithBrowser(segment.text, this.rateValue * segment.rate, segment.language);
+    const boundaries: Array<{ charIndex: number; atMs: number }> = [];
+    const startedAt = performance.now();
+    const utterance = speakWithBrowser(segment.text, this.rateValue * segment.rate, segment.language, (charIndex) => {
+      boundaries.push({ charIndex, atMs: performance.now() - startedAt });
+    });
     if (!utterance) return;
+    utterance.onend = () => {
+      if (boundaries.length > 1) this.onWords?.(timingsFromBoundaries(segment.text, boundaries), segment.text, segment.t);
+    };
     segment.utterance = utterance;
     segment.voice = "speech";
   }
@@ -344,6 +384,7 @@ export class AudioScheduler {
         segment.streaming = false;
         segment.finished = true;
         if (event.durationMs > 0) segment.durationMs = event.durationMs;
+        if (event.wordTimings?.length) this.onWords?.(event.wordTimings, segment.text, segment.t);
         if (segment.chunks.length > 0) {
           this.buildUrl(segment);
           if (this.currentId === segment.id && this.playing && segment.voice !== "audio") {

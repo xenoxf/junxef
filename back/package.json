@@ -22,6 +22,7 @@
     "helmet": "^8.1.0",
     "ioredis": "^5.7.0",
     "mathjs": "^15.3.0",
+    "mms-forced-align": "^0.2.1",
     "nodemailer": "^10.1.4",
     "pg": "^8.16.0",
     "reflect-metadata": "^0.2.2",

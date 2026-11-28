@@ -10,6 +10,7 @@ import { createStage } from "./features/scene/create-stage";
 import { isPiperWebEnabled, setPiperWebEnabled } from "./features/narration/piper-web";
 import { worldApi } from "./features/api/client";
 import type { Stage } from "./features/scene/stage";
+import type { WordTiming } from "@junxef/shared";
 import { AudioScheduler } from "./features/narration/audio-scheduler";
 import { AuthModal } from "./features/auth/auth-modal";
 import {
@@ -73,6 +74,7 @@ export function App() {
   const [lessonQuery, setLessonQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [selectedEntity, setSelectedEntity] = useState<{ id: string; label: string } | null>(null);
+  const [wordData, setWordData] = useState<{ timings: WordTiming[]; text: string; startMs: number } | null>(null);
 
   const running = status === "running" || status === "starting";
 
@@ -188,6 +190,13 @@ export function App() {
       log("app", "desmontando");
     };
   }, []);
+
+  const activeWord = wordData
+    ? wordData.timings.findIndex(
+        (timing) =>
+          playhead >= wordData.startMs + timing.startMs && playhead < wordData.startMs + timing.endMs,
+      )
+    : -1;
 
   const applyUserDelta = async (ops: Array<Record<string, unknown>>): Promise<void> => {
     const current = useAppStore.getState().world;
@@ -357,6 +366,7 @@ export function App() {
       const result = await conversationsApi.send(id, trimmed);
       log("run", `aceptado · ${result.runId}`);
       useAppStore.getState().setRun(result.runId);
+      setWordData(null);
       setDraft("");
       const items = await conversationsApi.list(lessonQuery, showArchived);
       useAppStore.getState().setConversations(items.map((item) => item.id === id ? { ...item, lastGoal: trimmed, title: item.title || trimmed.slice(0, 60) } : item));
@@ -366,6 +376,7 @@ export function App() {
       const audio = new AudioScheduler(
         (text) => useAppStore.getState().setCaption(text ?? ""),
         () => useAppStore.getState().rate,
+        (timings, text, startMs) => setWordData({ timings, text, startMs }),
       );
       scheduler.current = audio;
       const initialWorld = useAppStore.getState().world;
@@ -702,7 +713,19 @@ export function App() {
             <button type="button" aria-label="Deseleccionar" onClick={() => stage.current?.clearSelection?.()}>×</button>
           </div>
         )}
-        {caption && <p className="space-caption" aria-live="polite">{caption}</p>}
+        {caption && (
+          <p className="space-caption" aria-live="polite">
+            {wordData && wordData.text === caption ? (
+              wordData.timings.map((timing, index) => (
+                <span key={`${timing.word}-${index}`} className={index === activeWord ? "word-active" : undefined}>
+                  {timing.word}{" "}
+                </span>
+              ))
+            ) : (
+              caption
+            )}
+          </p>
+        )}
         {transcript.length > 0 && (
           <ol className="lesson-transcript" aria-label="Transcripción de la lección">
             {transcript.map((entry) => (

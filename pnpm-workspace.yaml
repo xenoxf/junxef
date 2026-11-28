@@ -10,3 +10,4 @@ overrides:
 allowBuilds:
   esbuild: true
   protobufjs: true
+  onnxruntime-node: true
