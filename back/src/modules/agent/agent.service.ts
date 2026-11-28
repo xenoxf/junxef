@@ -4,15 +4,9 @@ import type { RealtimeEvent } from "@junxef/shared";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
 import { WorldRuntime } from "../world/world-runtime";
 import { AgentRunner, type RunResult } from "./agent-runner";
+import { ConversationStore, type ConversationRecord } from "../../infrastructure/postgres/conversation-store.js";
 
-export interface Conversation {
-  id: string;
-  sessionId: string;
-  userId: string;
-  worldId: string;
-  createdAt: string;
-  lastGoal?: string;
-}
+export type Conversation = ConversationRecord;
 
 @Injectable()
 export class AgentService {
@@ -20,23 +14,36 @@ export class AgentService {
     @Inject(CACHE_PORT) private readonly cache: CachePort,
     private readonly runtime: WorldRuntime,
     private readonly runner: AgentRunner,
+    private readonly store: ConversationStore,
   ) {}
 
   async create(sessionId: string, userId: string, title?: string): Promise<Conversation> {
     const world = await this.runtime.create(sessionId, userId, title);
+    const now = new Date().toISOString();
     const conversation: Conversation = {
       id: `conv_${randomUUID().replaceAll("-", "").slice(0, 16)}`,
       sessionId,
       userId,
       worldId: world.id,
-      createdAt: new Date().toISOString(),
+      title: title ?? "",
+      archived: false,
+      createdAt: now,
+      updatedAt: now,
     };
     await this.save(conversation);
+    await this.store.upsert(conversation);
     await this.addToIndex(`conversations:user:${userId}`, conversation.id);
     return conversation;
   }
 
-  async list(userId: string): Promise<Conversation[]> {
+  async list(
+    userId: string,
+    options: { query?: string; includeArchived?: boolean } = {},
+  ): Promise<Conversation[]> {
+    if (this.store.enabled) {
+      const stored = await this.store.list(userId, options);
+      if (stored.length > 0) return stored;
+    }
     const raw = await this.cache.get(`conversations:user:${userId}`);
     const ids = raw ? (JSON.parse(raw) as string[]) : [];
     const conversations = await Promise.all(ids.map((id) => this.cache.get(`conversation:${id}`)));
@@ -60,6 +67,8 @@ export class AgentService {
   }
 
   async get(id: string): Promise<Conversation> {
+    const stored = await this.store.get(id);
+    if (stored) return stored;
     const raw = await this.cache.get(`conversation:${id}`);
     if (!raw) throw new NotFoundException(`Conversation ${id} not found`);
     return JSON.parse(raw) as Conversation;
@@ -121,7 +130,14 @@ export class AgentService {
       runId,
       history,
     });
-    await this.save({ ...conversation, lastGoal: goal, worldId: result.worldId });
+    const updated: Conversation = {
+      ...conversation,
+      title: conversation.title || goal.slice(0, 60),
+      lastGoal: goal,
+      worldId: result.worldId,
+      updatedAt: new Date().toISOString(),
+    };
+    await this.save(updated);
     await this.appendHistory(conversationId, [
       { role: "user", content: goal },
       {
@@ -137,6 +153,8 @@ export class AgentService {
   private async loadHistory(
     conversationId: string,
   ): Promise<Array<{ role: "user" | "assistant"; content: string }>> {
+    const stored = await this.store.loadHistory(conversationId);
+    if (stored.length > 0) return stored.slice(-8);
     const raw = await this.cache.get(`history:${conversationId}`);
     if (!raw) return [];
     try {
@@ -154,6 +172,34 @@ export class AgentService {
     const previous = await this.loadHistory(conversationId);
     const next = [...previous, ...messages].slice(-24);
     await this.cache.set(`history:${conversationId}`, JSON.stringify(next), 30 * 24 * 60 * 60);
+    await this.store.replaceHistory(conversationId, next);
+  }
+
+  async rename(id: string, userId: string, title: string): Promise<Conversation> {
+    const conversation = await this.get(id);
+    if (conversation.userId !== userId) throw new NotFoundException(`Conversation ${id} not found`);
+    const updated: Conversation = { ...conversation, title: title.slice(0, 160), updatedAt: new Date().toISOString() };
+    await this.save(updated);
+    await this.store.setTitle(id, userId, updated.title);
+    return updated;
+  }
+
+  async setArchived(id: string, userId: string, archived: boolean): Promise<Conversation> {
+    const conversation = await this.get(id);
+    if (conversation.userId !== userId) throw new NotFoundException(`Conversation ${id} not found`);
+    const updated: Conversation = { ...conversation, archived, updatedAt: new Date().toISOString() };
+    await this.save(updated);
+    await this.store.setArchived(id, userId, archived);
+    return updated;
+  }
+
+  async remove(id: string, userId: string): Promise<boolean> {
+    const conversation = await this.get(id);
+    if (conversation.userId !== userId) return false;
+    await this.cache.del(`conversation:${id}`);
+    await this.cache.del(`history:${id}`);
+    await this.store.remove(id, userId);
+    return true;
   }
 
   async ownerOfRun(runId: string): Promise<string | null> {
@@ -173,6 +219,7 @@ export class AgentService {
   }
 
   private async save(conversation: Conversation): Promise<void> {
-    await this.cache.set(`conversation:${conversation.id}`, JSON.stringify(conversation), 86400);
+    await this.cache.set(`conversation:${conversation.id}`, JSON.stringify(conversation), 30 * 24 * 60 * 60);
+    await this.store.upsert(conversation);
   }
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Query, Req } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { AgentService } from "./agent.service";
 
@@ -12,8 +12,39 @@ export class AgentController {
   }
 
   @Get("conversations")
-  list(@Req() request: AuthenticatedRequest): Promise<unknown> {
-    return this.service.list(request.authOwnerId!);
+  list(
+    @Req() request: AuthenticatedRequest,
+    @Query("query") query?: string,
+    @Query("archived") archived?: string,
+  ): Promise<unknown> {
+    return this.service.list(request.authOwnerId!, {
+      ...(query ? { query } : {}),
+      includeArchived: archived === "true",
+    });
+  }
+
+  @Patch("conversations/:id")
+  async update(
+    @Param("id") id: string,
+    @Body() body: { title?: string; archived?: boolean },
+    @Req() request: AuthenticatedRequest,
+  ): Promise<unknown> {
+    await this.assertOwnership(id, request);
+    if (typeof body?.title === "string" && body.title.trim()) {
+      return this.service.rename(id, request.authOwnerId!, body.title.trim());
+    }
+    if (typeof body?.archived === "boolean") {
+      return this.service.setArchived(id, request.authOwnerId!, body.archived);
+    }
+    throw new BadRequestException("title o archived son requeridos");
+  }
+
+  @Delete("conversations/:id")
+  async remove(@Param("id") id: string, @Req() request: AuthenticatedRequest): Promise<unknown> {
+    await this.assertOwnership(id, request);
+    const removed = await this.service.remove(id, request.authOwnerId!);
+    if (!removed) throw new ForbiddenException("No tienes acceso a esa conversación");
+    return { id, removed: true };
   }
 
   @Get("conversations/:id")

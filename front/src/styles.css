@@ -108,6 +108,21 @@ button:disabled { cursor: default; opacity: 0.35; }
   font-size: 13px; font-weight: 500;
 }
 .new-lesson:hover { background: var(--md-sys-color-surface-container); border-color: var(--md-sys-color-on-surface); }
+.lesson-tools { display: grid; gap: 6px; margin-top: 18px; }
+.lesson-search {
+  width: 100%; min-height: 34px; padding: 0 10px;
+  border: 1px solid var(--md-sys-color-outline-variant); border-radius: 6px;
+  background: transparent; color: var(--md-sys-color-on-surface); font-size: 12px;
+}
+.ghost-button.compact { min-height: 30px; padding: 0 8px; font-size: 11px; }
+.lesson-row { display: flex; align-items: center; gap: 2px; }
+.lesson-row .lesson-item { flex: 1; min-width: 0; }
+.row-action {
+  flex: 0 0 24px; width: 24px; height: 28px;
+  border: none; border-radius: 4px; background: transparent;
+  color: var(--md-sys-color-on-surface-variant); font-size: 14px; cursor: pointer;
+}
+.row-action:hover { background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); }
 .lesson-list {
   flex: 1; min-height: 0; overflow-y: auto;
   margin-top: 28px; display: grid; align-content: start; gap: 2px;

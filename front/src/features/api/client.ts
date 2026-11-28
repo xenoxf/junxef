@@ -13,9 +13,13 @@ export interface User {
 
 export interface Conversation {
   id: string;
+  sessionId?: string;
   userId: string;
   worldId: string;
+  title?: string;
+  archived?: boolean;
   createdAt: string;
+  updatedAt?: string;
   lastGoal?: string;
 }
 
@@ -103,7 +107,8 @@ export const authApi = {
 };
 
 export const conversationsApi = {
-  list: () => request<Conversation[]>("/conversations"),
+  list: (query = "", includeArchived = false) =>
+    request<Conversation[]>(`/conversations?query=${encodeURIComponent(query)}&archived=${includeArchived}`),
   create: (title?: string) =>
     request<Conversation>("/conversations", { method: "POST", body: JSON.stringify({ title }) }),
   get: (id: string) => request<{ conversation: Conversation; world: World | null }>(`/conversations/${id}`),
@@ -112,6 +117,11 @@ export const conversationsApi = {
       method: "POST",
       body: JSON.stringify({ text }),
     }),
+  rename: (id: string, title: string) =>
+    request<Conversation>(`/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  setArchived: (id: string, archived: boolean) =>
+    request<Conversation>(`/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ archived }) }),
+  remove: (id: string) => request<{ removed: boolean }>(`/conversations/${id}`, { method: "DELETE" }),
 };
 
 export async function getWorld(conversationId: string): Promise<World | null> {

@@ -69,6 +69,8 @@ export function App() {
   const lastUiTick = useRef(0);
   const playingRef = useRef(false);
   const [piperEnabled, setPiperEnabled] = useState(() => isPiperWebEnabled());
+  const [lessonQuery, setLessonQuery] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
 
   const running = status === "running" || status === "starting";
 
@@ -125,6 +127,30 @@ export function App() {
     log("ui", `repitiendo explicación desde ${from} ms`);
   };
 
+  const refreshLessons = async (): Promise<void> => {
+    const items = await conversationsApi.list(lessonQuery, showArchived);
+    useAppStore.getState().setConversations(items);
+  };
+
+  const renameLesson = async (id: string): Promise<void> => {
+    const current = useAppStore.getState().conversations.find((item) => item.id === id);
+    const title = window.prompt("Título de la lección", current?.title ?? current?.lastGoal ?? "");
+    if (!title?.trim()) return;
+    await conversationsApi.rename(id, title.trim());
+    await refreshLessons();
+  };
+
+  const archiveLesson = async (id: string, archived: boolean): Promise<void> => {
+    await conversationsApi.setArchived(id, archived);
+    await refreshLessons();
+  };
+
+  const deleteLesson = async (id: string): Promise<void> => {
+    if (!window.confirm("¿Eliminar esta lección y su historial?")) return;
+    await conversationsApi.remove(id);
+    await refreshLessons();
+  };
+
   useEffect(() => {
     let active = true;
     log("app", "arrancando");
@@ -146,7 +172,7 @@ export function App() {
         }
       }
       try {
-        const items = await conversationsApi.list();
+        const items = await conversationsApi.list(lessonQuery, showArchived);
         log("app", `historial cargado · ${items.length} lecciones`);
         if (active) useAppStore.getState().setConversations(items);
       } catch (cause) {
@@ -284,8 +310,8 @@ export function App() {
       log("run", `aceptado · ${result.runId}`);
       useAppStore.getState().setRun(result.runId);
       setDraft("");
-      const items = await conversationsApi.list();
-      useAppStore.getState().setConversations(items.map((item) => item.id === id ? { ...item, lastGoal: trimmed } : item));
+      const items = await conversationsApi.list(lessonQuery, showArchived);
+      useAppStore.getState().setConversations(items.map((item) => item.id === id ? { ...item, lastGoal: trimmed, title: item.title || trimmed.slice(0, 60) } : item));
 
       teardownRun();
       activeRunId.current = result.runId;
@@ -468,19 +494,58 @@ export function App() {
           <span>Nueva lección</span>
         </button>
 
+        <div className="lesson-tools">
+          <input
+            className="lesson-search"
+            type="search"
+            placeholder="Buscar lecciones…"
+            aria-label="Buscar lecciones"
+            value={lessonQuery}
+            onChange={(event) => {
+              setLessonQuery(event.target.value);
+              void refreshLessons();
+            }}
+          />
+          <button
+            type="button"
+            className="ghost-button compact"
+            aria-pressed={showArchived}
+            onClick={() => {
+              setShowArchived((value) => !value);
+              void conversationsApi.list(lessonQuery, !showArchived)
+                .then((items) => useAppStore.getState().setConversations(items))
+                .catch((cause) => logError("ui", "no se pudo filtrar el historial", cause));
+            }}
+          >
+            {showArchived ? "Ocultar archivadas" : "Ver archivadas"}
+          </button>
+        </div>
+
         <nav className="lesson-list" aria-label="Historial">
           {conversations.length === 0 ? (
             <p className="sidebar-empty">Tus lecciones aparecerán aquí.</p>
           ) : (
             conversations.map((conversation) => (
-              <button
-                key={conversation.id}
-                className={conversation.id === conversationId ? "lesson-item is-active" : "lesson-item"}
-                onClick={() => void openConversation(conversation.id)}
-              >
-                <LessonIcon size={16} className="lesson-icon" />
-                <span>{conversation.lastGoal ?? "Lección nueva"}</span>
-              </button>
+              <div key={conversation.id} className="lesson-row">
+                <button
+                  className={conversation.id === conversationId ? "lesson-item is-active" : "lesson-item"}
+                  onClick={() => void openConversation(conversation.id)}
+                >
+                  <LessonIcon size={16} className="lesson-icon" />
+                  <span>{conversation.title ?? conversation.lastGoal ?? "Lección nueva"}</span>
+                </button>
+                <button type="button" className="row-action" aria-label="Renombrar lección" title="Renombrar" onClick={() => void renameLesson(conversation.id)}>✎</button>
+                <button
+                  type="button"
+                  className="row-action"
+                  aria-label={conversation.archived ? "Restaurar lección" : "Archivar lección"}
+                  title={conversation.archived ? "Restaurar" : "Archivar"}
+                  onClick={() => void archiveLesson(conversation.id, !conversation.archived)}
+                >
+                  {conversation.archived ? "↥" : "⊠"}
+                </button>
+                <button type="button" className="row-action" aria-label="Eliminar lección" title="Eliminar" onClick={() => void deleteLesson(conversation.id)}>×</button>
+              </div>
             ))
           )}
         </nav>
