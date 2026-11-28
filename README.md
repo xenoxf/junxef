@@ -88,5 +88,8 @@ Variables nuevas: `COOKIE_SECURE=true`, `SMTP_URL`, `MAIL_FROM`, `SESSION_TTL_SE
 
 ## Documentación
 
-- [Spec técnica](docs/specs/agentic-learning-app-spec.md)
-- [Decisiones arquitectónicas](docs/decisions/)
+La documentación completa (incluida la versión para portafolio) está en [`doc/`](doc/README.md):
+
+- [Caso de estudio para portafolio](doc/caso-de-estudio.md) · [Visión y utopía](doc/vision.md)
+- [Arquitectura](doc/arquitectura.md) · [API](doc/api.md) · [Decisiones (ADRs)](doc/decisiones.md)
+- [Estado actual](doc/estado-actual.md) · [Guía de desarrollo](doc/desarrollo.md)
