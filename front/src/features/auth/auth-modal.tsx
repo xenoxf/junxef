@@ -1,14 +1,33 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, InputHTMLAttributes, Ref } from "react";
 import type { AuthMode } from "../../store/useAppStore";
 import { authApi, conversationsApi } from "../api/client";
 import { useAppStore } from "../../store/useAppStore";
+import { log, logError } from "../debug/log";
+import { CloseIcon } from "../ui/icons";
 
 interface Props {
   mode: AuthMode;
+  onClose?: () => void;
 }
 
-export function AuthModal({ mode }: Props) {
+type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
+  id: string;
+  label: string;
+  inputRef?: Ref<HTMLInputElement>;
+};
+
+function Field({ id, label, inputRef, ...inputProps }: FieldProps) {
+  return (
+    <div className="field">
+      {/* placeholder=" " enables the floating label via :placeholder-shown */}
+      <input id={id} ref={inputRef} placeholder=" " {...inputProps} />
+      <label htmlFor={id}>{label}</label>
+    </div>
+  );
+}
+
+export function AuthModal({ mode, onClose }: Props) {
   const closeAuth = useAppStore((state) => state.closeAuth);
   const setUser = useAppStore((state) => state.setUser);
   const refreshConversations = useAppStore((state) => state.setConversations);
@@ -17,13 +36,19 @@ export function AuthModal({ mode }: Props) {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [codeRequested, setCodeRequested] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => setCurrent(mode), [mode]);
 
   useEffect(() => {
+    log("auth", `diálogo abierto · modo ${mode}`);
     emailRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -46,11 +71,15 @@ export function AuthModal({ mode }: Props) {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      onCloseRef.current?.();
+    };
   }, [closeAuth]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    log("auth", `enviando formulario · ${current}`);
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -65,23 +94,28 @@ export function AuthModal({ mode }: Props) {
         setUser(user);
         refreshConversations(await conversationsApi.list());
         closeAuth();
-      } else if (!code) {
+      } else if (!codeRequested) {
         const result = await authApi.requestReset(email);
         setNotice(
           result.devCode
             ? `Código de desarrollo: ${result.devCode}`
             : "Enviamos un código a tu correo si la cuenta existe.",
         );
-        setCode("pending");
+        setCodeRequested(true);
+        setCode("");
       } else {
         await authApi.confirmReset(email, code, password);
         setNotice("Contraseña actualizada. Ya puedes entrar.");
         setCurrent("login");
         setCode("");
+        setCodeRequested(false);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      const message = cause instanceof Error ? cause.message : String(cause);
+      logError("auth", `falló ${current} · ${message}`, cause);
+      setError(message);
     } finally {
+      log("auth", "formulario finalizado");
       setBusy(false);
     }
   };
@@ -91,16 +125,18 @@ export function AuthModal({ mode }: Props) {
   return (
     <div className="auth-backdrop" onMouseDown={(event) => event.target === event.currentTarget && closeAuth()}>
       <div className="auth-dialog" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="auth-title">
-        <button className="dialog-close" onClick={closeAuth} aria-label="Cerrar">×</button>
+        <button className="dialog-close" onClick={closeAuth} aria-label="Cerrar">
+          <CloseIcon size={20} />
+        </button>
         <h2 id="auth-title">{title}</h2>
 
         {notice && <p className="auth-notice" aria-live="polite">{notice}</p>}
 
         <form onSubmit={(event) => void submit(event)}>
-          <label htmlFor="auth-email">Correo</label>
-          <input
+          <Field
             id="auth-email"
-            ref={emailRef}
+            label="Correo"
+            inputRef={emailRef}
             name="email"
             type="email"
             autoComplete="email"
@@ -111,55 +147,55 @@ export function AuthModal({ mode }: Props) {
           />
 
           {current === "register" && (
-            <>
-              <label htmlFor="auth-name">Nombre</label>
-              <input
-                id="auth-name"
-                name="name"
-                autoComplete="name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </>
+            <Field
+              id="auth-name"
+              label="Nombre"
+              name="name"
+              autoComplete="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
           )}
 
-          {current === "reset" && code && code !== "pending" && (
-            <>
-              <label htmlFor="auth-code">Código de 6 dígitos</label>
-              <input
-                id="auth-code"
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                spellCheck={false}
-                value={code}
-                onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                required
-              />
-            </>
+          {current === "reset" && codeRequested && (
+            <Field
+              id="auth-code"
+              label="Código de 6 dígitos"
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              spellCheck={false}
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              required
+            />
           )}
 
-          {(current !== "reset" || (code && code !== "pending")) && (
-            <>
-              <label htmlFor="auth-password">
-                {current === "reset" ? "Nueva contraseña" : "Contraseña"}
-              </label>
-              <input
-                id="auth-password"
-                name="password"
-                type="password"
-                autoComplete={current === "register" ? "new-password" : "current-password"}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                minLength={12}
-                required
-              />
-            </>
+          {(current !== "reset" || codeRequested) && (
+            <Field
+              id="auth-password"
+              label={current === "reset" ? "Nueva contraseña" : "Contraseña"}
+              name="password"
+              type="password"
+              autoComplete={current === "register" ? "new-password" : "current-password"}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              minLength={12}
+              required
+            />
           )}
 
           {error && <p className="auth-error" role="alert" aria-live="polite">{error}</p>}
-          <button type="submit" disabled={busy}>
-            {busy ? "Un momento…" : current === "login" ? "Entrar" : current === "register" ? "Crear cuenta" : code ? "Cambiar contraseña" : "Enviar código"}
+
+          <button type="submit" className="auth-submit" disabled={busy}>
+            {busy && <span className="progress-indicator" aria-hidden="true" />}
+            {busy
+              ? "Un momento…"
+              : current === "login"
+                ? "Entrar"
+                : current === "register"
+                  ? "Crear cuenta"
+                  : codeRequested ? "Cambiar contraseña" : "Enviar código"}
           </button>
         </form>
 

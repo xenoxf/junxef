@@ -10,7 +10,7 @@ import type { Server, WebSocket } from "ws";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
 import { NarrationBus } from "./narration-bus";
 
-@WebSocketGateway({ path: "/ws/narration", cors: { origin: "*" } })
+@WebSocketGateway({ path: "/ws/narration", cors: { origin: process.env.CORS_ORIGIN ?? "http://localhost:5173", credentials: true } })
 export class NarrationGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server: Server | undefined;
 
@@ -35,6 +35,8 @@ export class NarrationGateway implements OnGatewayConnection, OnGatewayDisconnec
     try {
       const claim = JSON.parse(raw) as { runId: string; expiresAt: number };
       if (claim.expiresAt <= Date.now()) return { event: "error", data: { code: "EXPIRED_TOKEN" } };
+      // One-time token: a leaked token cannot eavesdrop for the whole TTL.
+      await this.cache.del(`stream-token:${payload.token}`);
       this.bus.register(claim.runId, socket);
       return { event: "subscribed", data: { runId: claim.runId } };
     } catch {

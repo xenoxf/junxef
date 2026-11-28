@@ -40,7 +40,7 @@ Estos principios ya están presentes en el código; son la brújula para las dec
 | Un mundo, muchas lecciones | `World Runtime` event-sourced con revisiones atómicas; no hay estado por dominio. |
 | Un solo contrato | `shared/` define con Zod entidades, deltas, herramientas y eventos; backend y frontend validan lo mismo. |
 | Render propio | Stage SVG/GSAP con adaptador PixiJS; sin licencias ni estado ajeno de un editor de terceros. |
-| Componentes, no plantillas | 26 componentes semánticos y primitivos que el agente descubre, describe, instancia y vincula a entidades animadas. |
+| Componentes, no plantillas | 27 componentes semánticos y primitivos que el agente descubre, describe, instancia y vincula a entidades animadas. |
 | Voz local, única API externa | OpenRouter con modelos `free` para el razonamiento; Web Speech (Kokoro como mejora) para la narración. |
 | Entrada sin fricción | La app abre directamente en el espacio de trabajo como invitado; la cuenta es opcional y transfiere el trabajo (`claimGuest`). |
 | Degradación elegante | Sin API key corre un agente local determinista; sin voz en la nube funciona la síntesis del navegador. |

@@ -80,12 +80,15 @@ export class AgentService {
     const runId = `run_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
     const streamToken = randomBytes(24).toString("hex");
     await this.cache.set(`run-owner:${runId}`, userId, 3600);
-    void this.cache.set(
+    await this.cache.set(
       `stream-token:${streamToken}`,
-      JSON.stringify({ runId, userId, conversationId, expiresAt: Date.now() + 3_600_000 }),
-      3600,
+      JSON.stringify({ runId, userId, conversationId, expiresAt: Date.now() + 600_000 }),
+      600,
     );
-    void this.run(conversationId, goal, imageDataUrl, runId).catch(() => undefined);
+    void this.run(conversationId, goal, imageDataUrl, runId).catch((cause) => {
+      // Runs are fire-and-forget: log the failure instead of swallowing it.
+      console.error("[junxef] run fallido", runId, cause);
+    });
     return { runId, streamToken };
   }
 
@@ -108,6 +111,7 @@ export class AgentService {
     runId?: string,
   ): Promise<RunResult> {
     const conversation = await this.get(conversationId);
+    const history = await this.loadHistory(conversationId);
     const result = await this.runner.run({
       sessionId: conversation.sessionId,
       conversationId,
@@ -115,9 +119,45 @@ export class AgentService {
       goal,
       imageDataUrl,
       runId,
+      history,
     });
-    await this.save({ ...conversation, lastGoal: goal });
+    await this.save({ ...conversation, lastGoal: goal, worldId: result.worldId });
+    await this.appendHistory(conversationId, [
+      { role: "user", content: goal },
+      {
+        role: "assistant",
+        content:
+          result.summary ??
+          `Escena actualizada para «${goal}». Revisa la lección y pide ajustes si hace falta.`,
+      },
+    ]);
     return result;
+  }
+
+  private async loadHistory(
+    conversationId: string,
+  ): Promise<Array<{ role: "user" | "assistant"; content: string }>> {
+    const raw = await this.cache.get(`history:${conversationId}`);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw) as Array<{ role: "user" | "assistant"; content: string }>;
+      return Array.isArray(parsed) ? parsed.slice(-8) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private async appendHistory(
+    conversationId: string,
+    messages: Array<{ role: "user" | "assistant"; content: string }>,
+  ): Promise<void> {
+    const previous = await this.loadHistory(conversationId);
+    const next = [...previous, ...messages].slice(-24);
+    await this.cache.set(`history:${conversationId}`, JSON.stringify(next), 30 * 24 * 60 * 60);
+  }
+
+  async ownerOfRun(runId: string): Promise<string | null> {
+    return this.cache.get(`run-owner:${runId}`);
   }
 
   async events(runId: string): Promise<RealtimeEvent[]> {

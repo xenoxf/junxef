@@ -4,7 +4,7 @@
 
 ## En 30 segundos
 
-> **junxef es un profesor visual con agente.** Le pides un tema y, en lugar de buscar un video, un modelo compone una escena animada en tiempo real mientras una voz lo explica. No hay guiones por dominio: el conocimiento vive en el modelo y en un catálogo de 26 componentes visuales. Un mundo event-sourced guarda cada cambio, así que puedes rebobinar, cambiar la velocidad o pedir una rama alternativa. Todo con una sola API externa (OpenRouter, solo modelos gratuitos), voz en el navegador y entrada inmediata como invitado.
+> **junxef es un profesor visual con agente.** Le pides un tema y, en lugar de buscar un video, un modelo compone una escena animada en tiempo real mientras una voz lo explica. No hay guiones por dominio: el conocimiento vive en el modelo y en un catálogo de 27 componentes visuales. Un mundo event-sourced guarda cada cambio, así que puedes rebobinar, cambiar la velocidad o pedir una rama alternativa. Todo con una sola API externa (OpenRouter, solo modelos gratuitos), voz en el navegador y entrada inmediata como invitado.
 
 **Ficha**
 
@@ -47,7 +47,7 @@ Navegador (React + Zustand + GSAP + SVG/Pixi)
    │ REST / SSE / WebSocket
    ▼
 NestJS (hexágono)
-   ├── Agent Runner → modos → Tool Registry (33 herramientas validadas con Zod)
+   ├── Agent Runner → modos → Tool Registry (35 herramientas validadas con Zod)
    ├── World Runtime → deltas atómicos → revisiones → Redis Streams
    ├── SnapshotCoordinator → capturas del navegador de vuelta al modelo
    └── Auth → scrypt + cookies opacas + CSRF + rate limit + propiedad
@@ -63,7 +63,7 @@ Detalle completo en [arquitectura.md](arquitectura.md) y contratos HTTP en [api.
 |---|---|
 | **Stage propio en vez de tldraw** | Más código que mantener, pero control total del timeline, del transporte y del estado del mundo, sin licencias ajenas. |
 | **Mundo event-sourced** | Complejidad de revisiones y conflictos (409) a cambio de rebobinado, ramas y auditoría de lo que hizo el agente. |
-| **33 herramientas con *progressive disclosure*** | El modelo solo ve las herramientas de su fase (`planning`, `storyboard`, `building`, `narrating`, `reviewing`), lo que reduce errores y coste. |
+| **35 herramientas con *progressive disclosure*** | El modelo solo ve las herramientas de su fase (`planning`, `storyboard`, `building`, `narrating`, `reviewing`), lo que reduce errores y coste. |
 | **Un solo proveedor de IA y solo modelos gratuitos** | Cuota diaria limitada; se mitigó con Free Models Router, 3 intentos por modelo con jitter, compactación del historial y un servidor falso para tests. |
 | **Voz en el navegador** | Web Speech es menos expresivo que un TTS cloud, pero elimina proveedores externos, coste y latencia de red. Kokoro queda como mejora. |
 | **Invitado con trabajo reclamable** | Complejidad extra en la verificación de propiedad (`authOwnerId`) a cambio de cero fricción en el primer uso. |

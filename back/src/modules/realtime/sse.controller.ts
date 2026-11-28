@@ -1,4 +1,4 @@
-import { Controller, ForbiddenException, Headers, Inject, NotFoundException, Param, Req, Sse } from "@nestjs/common";
+import { Controller, ForbiddenException, Headers, Inject, NotFoundException, Param, Query, Req, Sse } from "@nestjs/common";
 import type { MessageEvent } from "@nestjs/common";
 import { Observable } from "rxjs";
 import { CACHE_PORT, STREAM_PORT, type CachePort, type EventStreamPort } from "../../domain/ports";
@@ -16,6 +16,7 @@ export class SseController {
     @Param("id") id: string,
     @Req() request: AuthenticatedRequest,
     @Headers("last-event-id") lastEventId?: string,
+    @Query("after") afterQuery?: string,
   ): Promise<Observable<MessageEvent>> {
     const raw = await this.cache.get(`conversation:${id}`);
     if (!raw) throw new NotFoundException("Conversación no encontrada");
@@ -29,11 +30,15 @@ export class SseController {
       throw new NotFoundException("Conversación no encontrada");
     }
 
-    let after = lastEventId ?? "0";
+    // EventSource cannot set Last-Event-ID manually, so the client also passes
+    // the cursor as a query parameter when it reconnects.
+    let after = lastEventId ?? afterQuery ?? "0";
     return new Observable<MessageEvent>((subscriber) => {
       let closed = false;
+      let polling = false;
       const poll = async (): Promise<void> => {
-        if (closed) return;
+        if (closed || polling) return;
+        polling = true;
         try {
           const entries = await this.events.read(id, after);
           for (const entry of entries) {
@@ -41,7 +46,10 @@ export class SseController {
             subscriber.next({ id: entry.id, type: entry.event.type, data: entry.event });
           }
         } catch (error) {
-          subscriber.error(error);
+          // Transient read failures retry on the next tick instead of killing the stream.
+          console.error(`[junxef] sse read ${id}`, error);
+        } finally {
+          polling = false;
         }
       };
       void poll();

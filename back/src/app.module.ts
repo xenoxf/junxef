@@ -15,6 +15,7 @@ import { RealtimeModule } from "./modules/realtime/realtime.module";
 import { EventsModule } from "./infrastructure/events/events.module";
 import { PostgresModule } from "./infrastructure/postgres/postgres.module";
 import { RedisModule } from "./infrastructure/redis/redis.module";
+import { WebResearchModule } from "./infrastructure/web-research/web-research.module";
 
 @Module({
   providers: [
@@ -38,6 +39,7 @@ import { RedisModule } from "./infrastructure/redis/redis.module";
     AgentModule,
     RealtimeModule,
     EventsModule,
+    WebResearchModule,
   ],
 })
 export class AppModule {}

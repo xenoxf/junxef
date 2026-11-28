@@ -70,6 +70,7 @@ export const ComponentNameSchema = z.enum([
   "badge",
   "stepCard",
   "equationCard",
+  "functionPlot",
   "comparisonSplit",
   "orbitRing",
   "wavefront",

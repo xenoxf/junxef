@@ -39,6 +39,12 @@ export const RealtimeEventSchema = z.discriminatedUnion("type", [
     text: z.string(),
   }).strict(),
   z.object({
+    type: z.literal("snapshot.request"),
+    runId: z.string(),
+    worldId: z.string(),
+    revision: z.number().int().nonnegative(),
+  }).strict(),
+  z.object({
     type: z.literal("error"),
     runId: z.string().optional(),
     code: z.string(),

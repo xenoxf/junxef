@@ -1,0 +1,9 @@
+{
+  "id": "math-viz",
+  "kind": "tool",
+  "plane": "both",
+  "description": "math.plot: muestrea funciones con mathjs y dibuja ejes/curvas animadas",
+  "source": "back/src/infrastructure/math/plot.adapter.ts",
+  "permissions": ["compute", "svg"],
+  "enabled": true
+}

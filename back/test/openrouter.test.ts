@@ -142,4 +142,33 @@ describe("OpenRouter adapter", () => {
     ).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(6); // 3 attempts × 2 models
   });
+
+  it.each([401, 403])(
+    "aborts immediately on %i without retrying or rotating models",
+    async (status) => {
+      const fetchMock = vi.fn(async () =>
+        new Response(JSON.stringify({ error: { message: "invalid api key" } }), { status }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const withFallbacks = {
+        get: (key: string, fallback?: unknown) => {
+          if (key === "openRouter.apiKey") return "bad-key";
+          if (key === "openRouter.fallbackModels") return ["backup-one:free", "backup-two:free"];
+          return fallback;
+        },
+      } as unknown as ConfigService;
+
+      await expect(
+        new OpenRouterAdapter(withFallbacks).act({
+          model: "primary:free",
+          messages: [{ role: "user", content: "hola" }],
+          tools: [],
+        }),
+      ).rejects.toThrow("invalid api key");
+
+      // Authentication failures are not transient: no per-model retries and no
+      // fallback rotation, otherwise a bad key would burn 9 HTTP calls.
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 });

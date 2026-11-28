@@ -1,0 +1,10 @@
+{
+  "id": "exa-fallback",
+  "kind": "mcp",
+  "plane": "both",
+  "description": "Exa keyless: respaldo de búsqueda y lectura de páginas con rate limit gratuito",
+  "source": "mcp.exa.ai/mcp",
+  "url": "https://mcp.exa.ai/mcp",
+  "permissions": ["network:mcp.exa.ai", "read"],
+  "enabled": true
+}

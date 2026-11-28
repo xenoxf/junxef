@@ -1,0 +1,9 @@
+{
+  "id": "researcher",
+  "description": "Investiga con fuentes y produce un plan; no toca código de producto",
+  "agent": "explore",
+  "capabilities": ["web-search", "exa-fallback", "fetch"],
+  "prompt": "Investiga, cita fuentes y devuelve un plan concreto con decisiones y riesgos.",
+  "limits": { "maxParallel": 3 },
+  "risk": "low"
+}

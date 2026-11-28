@@ -6,7 +6,7 @@ import { InMemoryCache } from "../src/infrastructure/redis/cache.adapter";
 import { InMemoryDatabase } from "../src/infrastructure/postgres/database.adapter";
 
 const config = {
-  get: (_key: string, fallback?: unknown) => fallback,
+  get: (key: string, fallback?: unknown) => key === "auth.devResetCode" ? true : fallback,
 } as unknown as ConfigService;
 
 const mailer = {

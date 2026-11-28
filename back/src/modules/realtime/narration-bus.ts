@@ -13,7 +13,10 @@ export class NarrationBus {
   }
 
   unregister(socket: WebSocket): void {
-    for (const set of this.sockets.values()) set.delete(socket);
+    for (const [runId, set] of this.sockets) {
+      set.delete(socket);
+      if (set.size === 0) this.sockets.delete(runId);
+    }
   }
 
   broadcast(runId: string, event: AudioEvent): void {

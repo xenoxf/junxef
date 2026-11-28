@@ -19,17 +19,19 @@ import { AuthService } from "./auth.service";
 import { Public } from "./public.decorator";
 import type { AuthenticatedRequest } from "./auth.guard";
 
-const RegisterSchema = z.object({
-  email: z.email().max(200),
-  password: z.string().min(8).max(200),
+const accountEmail = z.email().max(200);
+const passwordField = (min: number) => z.string().min(min).max(200);
+const registerSchema = (min: number) => z.object({
+  email: accountEmail,
+  password: passwordField(min),
   name: z.string().max(80).optional(),
 });
-const LoginSchema = z.object({ email: z.email().max(200), password: z.string().min(1).max(200) });
-const ResetRequestSchema = z.object({ email: z.email().max(200) });
-const ResetConfirmSchema = z.object({
-  email: z.email().max(200),
+const LoginSchema = z.object({ email: accountEmail, password: z.string().min(1).max(200) });
+const ResetRequestSchema = z.object({ email: accountEmail });
+const resetConfirmSchema = (min: number) => z.object({
+  email: accountEmail,
   code: z.string().regex(/^\d{6}$/),
-  newPassword: z.string().min(8).max(200),
+  newPassword: passwordField(min),
 });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -67,7 +69,7 @@ export class AuthController {
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const input = parse(RegisterSchema, body);
+    const input = parse(registerSchema(this.config.get<number>("auth.passwordMinLength") ?? 12), body);
     const guestId = request.cookies?.[GUEST_COOKIE];
     const result = await this.auth.register(input.email, input.password, input.name, guestId);
     this.setCookies(response, result.session);
@@ -96,9 +98,11 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     if (request.authSessionId) await this.auth.revokeSession(request.authSessionId);
-    response.clearCookie(SESSION_COOKIE, { path: "/" });
-    response.clearCookie(GUEST_COOKIE, { path: "/" });
-    response.clearCookie(CSRF_COOKIE, { path: "/" });
+    const secure = this.config.get<boolean>("auth.cookieSecure") ?? false;
+    const options = { path: "/", secure, sameSite: "lax" as const };
+    response.clearCookie(SESSION_COOKIE, options);
+    response.clearCookie(GUEST_COOKIE, options);
+    response.clearCookie(CSRF_COOKIE, options);
     return { ok: true };
   }
 
@@ -137,7 +141,7 @@ export class AuthController {
   @Public()
   @Post("password-reset/confirm")
   async confirmReset(@Body() body: unknown) {
-    const input = parse(ResetConfirmSchema, body);
+    const input = parse(resetConfirmSchema(this.config.get<number>("auth.passwordMinLength") ?? 12), body);
     await this.auth.resetPassword(input.email, input.code, input.newPassword);
     return { ok: true };
   }

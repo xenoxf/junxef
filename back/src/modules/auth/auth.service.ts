@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt } from "node:crypto";
-import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   GUEST_TTL_SECONDS,
@@ -35,18 +35,23 @@ const publicUser = (user: User): Omit<User, "passwordHash"> => {
 
 @Injectable()
 export class AuthService {
-  private readonly resetSecret = randomBytes(32).toString("hex");
+  private readonly resetSecret: string;
 
   constructor(
     @Inject(CACHE_PORT) private readonly cache: CachePort,
     private readonly mailer: MailerService,
     private readonly config: ConfigService,
-  ) {}
+  ) {
+    this.resetSecret = this.config.get<string>("auth.resetSecret") ?? randomBytes(32).toString("hex");
+  }
 
   async register(email: string, password: string, name?: string, guestId?: string): Promise<AuthResult> {
     const normalized = normalizeEmail(email);
     this.assertPassword(password);
-    if (await this.findByEmail(normalized)) {
+    // Equalize timing so account existence cannot be measured by response time.
+    const existing = await this.findByEmail(normalized);
+    if (!existing) await verifyPassword(password, DUMMY_HASH);
+    if (existing) {
       throw new ConflictException("No se pudo crear la cuenta");
     }
     const user: User = {
@@ -95,6 +100,8 @@ export class AuthService {
 
   /** Move everything created as a guest into the real account. */
   async claimGuest(guestId: string, userId: string): Promise<void> {
+    // Never trust a raw cookie value: it must be a live guest session.
+    if (!(await this.validateGuest(guestId))) return;
     const key = `conversations:user:${guestId}`;
     const raw = await this.cache.get(key);
     if (!raw) return;
@@ -104,6 +111,7 @@ export class AuthService {
       if (!stored) continue;
       try {
         const conversation = JSON.parse(stored) as { userId: string; worldId: string };
+        if (conversation.userId !== guestId) continue;
         conversation.userId = userId;
         await this.cache.set(`conversation:${id}`, JSON.stringify(conversation), 86400);
         await this.cache.set(`world-owner:${conversation.worldId}`, userId, 30 * 24 * 60 * 60);
@@ -135,6 +143,7 @@ export class AuthService {
         expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
       };
       await this.cache.set(`session:${sessionId}`, JSON.stringify(refreshed), ttl);
+      await this.refreshSessionIndex(session.userId, sessionId, ttl);
       return refreshed;
     } catch {
       return null;
@@ -180,8 +189,9 @@ export class AuthService {
       await this.cache.set(`reset:${normalized}`, hash, 600);
       await this.mailer.sendPasswordReset(normalized, code);
     }
-    // Never reveal whether the account exists.
-    const dev = process.env.NODE_ENV !== "production" && !this.mailer.configured;
+    // Never reveal whether the account exists. The code is only returned with
+    // an explicit opt-in; "SMTP not configured" must never imply dev mode.
+    const dev = this.config.get<boolean>("auth.devResetCode") === true;
     return dev ? { devCode: code } : {};
   }
 
@@ -196,12 +206,16 @@ export class AuthService {
     if (!user) throw new UnauthorizedException("Código inválido o expirado");
     await this.saveUser({ ...user, passwordHash: await hashPassword(newPassword) });
     await this.cache.del(`reset:${normalized}`);
+    for (const session of await this.listSessions(user.id)) {
+      await this.revokeSession(session.id);
+    }
+    await this.cache.del(`user-sessions:${user.id}`);
   }
 
   private assertPassword(password: string): void {
     const min = this.config.get<number>("auth.passwordMinLength") ?? 12;
     if (typeof password !== "string" || password.length < min) {
-      throw new ConflictException(`La contraseña debe tener al menos ${min} caracteres`);
+      throw new BadRequestException(`La contraseña debe tener al menos ${min} caracteres`);
     }
   }
 
@@ -219,6 +233,13 @@ export class AuthService {
   private async saveUser(user: User): Promise<void> {
     await this.cache.set(`user:${user.id}`, JSON.stringify(user));
     await this.cache.set(`user-email:${user.email}`, user.id);
+  }
+
+  private async refreshSessionIndex(userId: string, sessionId: string, ttl: number): Promise<void> {
+    const raw = await this.cache.get(`user-sessions:${userId}`);
+    const ids = raw ? (JSON.parse(raw) as string[]) : [];
+    if (!ids.includes(sessionId)) ids.push(sessionId);
+    await this.cache.set(`user-sessions:${userId}`, JSON.stringify(ids), ttl);
   }
 
   private async createSession(userId: string): Promise<UserSession> {

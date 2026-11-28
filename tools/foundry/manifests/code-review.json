@@ -1,0 +1,9 @@
+{
+  "id": "code-review",
+  "kind": "skill",
+  "plane": "dev-agent",
+  "description": "Revisión estructurada MUST/SHOULD/CONSIDER de diffs",
+  "source": ".agents/skills/code-review/SKILL.md",
+  "permissions": ["read", "diff"],
+  "enabled": true
+}

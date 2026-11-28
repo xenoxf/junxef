@@ -8,6 +8,7 @@ Un profesor visual con agente: le pides un tema y el agente **crea y manipula un
 /front   React + Vite + TS · Stage SVG/GSAP · adapter PixiJS · AudioScheduler · Zustand
 /back    NestJS + hexágono · World Runtime event-sourced · Tool Registry · Agent Loop · SSE/WS · TTS
 /shared  DSL validado con Zod · catálogo de componentes · contratos de herramientas y eventos
+/tools/foundry  Control de misiones: agentes de OpenCode con skills/MCP, worktrees y gates
 ```
 
 Flujo:
@@ -17,7 +18,8 @@ usuario → POST /conversations/:id/messages (202)
         → agente (modos planning → storyboard → building → narrating → reviewing)
         → herramientas tipadas → WorldDelta atómico → Redis Stream
         → SSE /conversations/:id/stream → front renderiza con GSAP
-        → voz: audio chunks por WS /ws/narration (fallback Web Speech)
+        → voz: Piper local/WASM por WS /ws/narration (fallback Web Speech)
+        → poderes: web.search/web.open (SearXNG + Jina), math.plot (mathjs)
 ```
 
 ## Arranque
@@ -84,7 +86,14 @@ La app abre directamente en el espacio de trabajo **como invitado**, sin pantall
 - Cada conversación y mundo pertenece a un usuario; el backend verifica propiedad en todos los endpoints y en el stream SSE. El WebSocket de voz usa un token efímero por run.
 - Sin analítica, sin logs de contenido y llaves de proveedores solo en el servidor.
 
-Variables nuevas: `COOKIE_SECURE=true`, `SMTP_URL`, `MAIL_FROM`, `SESSION_TTL_SECONDS`, `PASSWORD_MIN_LENGTH`.
+Variables nuevas: `COOKIE_SECURE=true`, `SMTP_URL`, `MAIL_FROM`, `SESSION_TTL_SECONDS`, `ANON_SESSION_TTL_SECONDS`, `PASSWORD_MIN_LENGTH`, `SEARXNG_URL`, `JINA_READER`, `PIPER_BINARY`, `PIPER_MODEL`.
+
+## Poderes del agente y Foundry
+
+- **Investigación:** `web.search` y `web.open` usan un **SearXNG self-hosted** (docker-compose, JSON habilitado) con Exa keyless como respaldo y Jina Reader para leer páginas. Las URLs se validan contra SSRF, se cachean en Redis y se citan en la narración. El texto leído se trata como dato no confiable.
+- **Matemáticas:** `math.plot` muestrea expresiones con `mathjs` (sin `eval`) y crea un componente `functionPlot` con ejes, ticks y curva animable. Hay 35 herramientas y 27 componentes en el catálogo.
+- **Voz:** Piper corre en el servidor (`PIPER_MODEL` apunta a un `.onnx` de `rhasspy/piper-voices`) y opcionalmente en el navegador mediante WASM; Web Speech es el último fallback.
+- **Desarrollo con agentes:** `pnpm foundry plan "<objetivo>"` crea un DAG de tareas con dueños de archivo exclusivos; `pnpm foundry run` es dry-run por defecto y `--execute`/`--approve` aplican gates por riesgo. Ver [`tools/foundry/README.md`](tools/foundry/README.md) y el [ADR-010](docs/decisions/ADR-010-poderes-y-foundry.md).
 
 ## Documentación
 

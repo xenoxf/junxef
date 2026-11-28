@@ -12,7 +12,8 @@ Registro de las decisiones que explican **por qué el código es así**. Incluye
 | ADR-006 | OpenRouter con routing por modo | Aceptada (matizada por ADR-009) |
 | ADR-007 | Autentificación con cuentas y sesiones | Aceptada |
 | ADR-008 | Entrada app-first en modo invitado | Aceptada |
-| ADR-009 | OpenRouter como única API externa, solo modelos gratuitos | Aceptada |
+| ADR-009 | OpenRouter como única API externa, solo modelos gratuitos | **Supersedida** por ADR-010 |
+| ADR-010 | Poderes enchufables (web, matemáticas, Piper) y Foundry de desarrollo | Aceptada |
 
 ---
 
@@ -52,7 +53,7 @@ Registro de las decisiones que explican **por qué el código es así**. Incluye
 
 **Contexto.** El agente debe reutilizar globos de texto, flechas, líneas y elementos frecuentes en lugar de reinventarlos por dominio.
 
-**Decisión.** Catálogo tipado de **26 componentes** con `parts`, props y un ejemplo canónico. El agente los descubre con `component.list`, los inspecciona con `component.describe` y los instancia con `component.create`. Los tokens de diseño se comparten entre backend y frontend. `component.bind` ata flechas y globos a entidades para que sigan la animación.
+**Decisión.** Catálogo tipado de **27 componentes** con `parts`, props y un ejemplo canónico. El agente los descubre con `component.list`, los inspecciona con `component.describe` y los instancia con `component.create`. Los tokens de diseño se comparten entre backend y frontend. `component.bind` ata flechas y globos a entidades para que sigan la animación.
 
 **Consecuencias.** El conocimiento visual vive en el catálogo y en el modelo, no en condicionales de dominio. El SVG arbitrario queda detrás de un sandbox con allowlist.
 
@@ -101,10 +102,20 @@ Registro de las decisiones que explican **por qué el código es así**. Incluye
 
 **Decisión.**
 
-- Modelo por defecto: **Free Models Router** (`openrouter/free`), con modelos gratuitos de respaldo (`nvidia/nemotron-3.5-super-vl:free`, `nvidia/nemotron-3.5-lightning:free`, `recursive/flint-v1.0:free`).
+- Modelo por defecto: **Free Models Router** (`openrouter/free`), con dos modelos gratuitos de respaldo (`nvidia/nemotron-3.5-super-vl:free`, `recursive/flint-v1.0:free`) para un total de 3 modelos.
 - El adaptador aplica **3 intentos por modelo** (2 reintentos) con backoff exponencial y jitter ante 408/429/5xx y rota entre los modelos de respaldo (hasta 9 llamadas). Sanitiza nombres de herramientas (`plan.write` → `plan_write`) porque varios proveedores rechazan puntos; el registro acepta ambas formas por defensividad. Tanto el README como `.env.example` dicen «3 reintentos por modelo»; el código usa `MAX_ATTEMPTS_PER_MODEL = 3`, es decir 3 intentos en total.
 - Se eliminaron los adaptadores TTS externos: la narración es local en el navegador.
 - Se limita el número de capturas de pantalla para evitar bucles del modelo en modo revisión: la spec original hablaba de 2 por turno y el código actual aplica un tope de 3 por run.
 - Se compacta el historial de mensajes para contener el gasto de tokens en conversaciones largas.
 
 **Consecuencias.** La cuota diaria de modelos gratuitos puede agotarse; el error se reporta de forma explícita. Para regresión se usa `scripts/fake-openrouter.mjs`, un servidor compatible que no consume cuota.
+
+---
+
+## ADR-010 — Poderes enchufables y Foundry de desarrollo
+
+**Contexto.** El agente solo sabía lo que traía el modelo y el estado del mundo: no podía verificar datos recientes ni graficar funciones. El desarrollo del producto era secuencial, sin aislamiento entre tareas.
+
+**Decisión.** Un manifiesto de capacidad (`skill`, `mcp`, `tool`, `model`, `memory`) declara id, tipo, `plane` (`app-agent`, `dev-agent` o `both`), permisos y fuente; el mismo poder se instala una vez y se usa en ambos planos. SearXNG self-hosted es el proveedor principal de búsqueda (Exa keyless de respaldo, Jina Reader para leer páginas, guardia SSRF y citas). `math.plot` usa `mathjs` con whitelist y produce un `functionPlot` con ejes y ticks. Piper da voz en servidor (PCM s16le) y en navegador (WASM), con Web Speech como último fallback. `tools/foundry` orquesta agentes de OpenCode en worktrees con propiedad exclusiva por tarea, handoffs tipados y gates por riesgo; corre en dry-run salvo `--execute`/`--approve`.
+
+**Consecuencias.** OpenRouter deja de ser la única API externa. Piper WASM se carga dinámicamente para no engordar el bundle inicial. Los poderes nuevos se agrupan en `tools/foundry/manifests/` y el detalle técnico vive en `docs/decisions/ADR-010-poderes-y-foundry.md`.

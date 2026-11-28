@@ -1,0 +1,10 @@
+{
+  "id": "fetch",
+  "kind": "mcp",
+  "plane": "both",
+  "description": "MCP fetch oficial: URL a Markdown limpio para el modelo",
+  "source": "mcp-server-fetch",
+  "command": "uvx",
+  "permissions": ["network:https", "read"],
+  "enabled": true
+}

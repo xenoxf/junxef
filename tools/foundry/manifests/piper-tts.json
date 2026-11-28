@@ -1,0 +1,9 @@
+{
+  "id": "piper-tts",
+  "kind": "tool",
+  "plane": "both",
+  "description": "Piper local: TTS neural en servidor (Node) con opción WASM en navegador",
+  "source": "back/src/infrastructure/tts/piper.adapter.ts",
+  "permissions": ["audio:local", "models:voices"],
+  "enabled": true
+}

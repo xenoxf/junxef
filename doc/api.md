@@ -59,7 +59,7 @@ El front no aplica deltas localmente: al recibir `world_delta` por SSE vuelve a 
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/components?query=&format=concise\|detailed` | Lista los 26 componentes del catálogo |
+| `GET` | `/components?query=&format=concise\|detailed` | Lista los 27 componentes del catálogo |
 | `GET` | `/components/:name` | Especificación (parts, props, ejemplo) de uno |
 | `POST` | `/components/preview` | Instancia una entidad de vista previa (sin validación estricta de props) |
 

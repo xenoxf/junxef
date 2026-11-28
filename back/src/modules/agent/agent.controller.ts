@@ -50,7 +50,11 @@ export class AgentController {
   }
 
   @Get("runs/:runId/events")
-  async events(@Param("runId") runId: string): Promise<unknown> {
+  async events(@Param("runId") runId: string, @Req() request: AuthenticatedRequest): Promise<unknown> {
+    const owner = await this.service.ownerOfRun(runId);
+    if (!owner || owner !== request.authOwnerId) {
+      throw new ForbiddenException("No tienes acceso a ese run");
+    }
     return this.service.events(runId);
   }
 

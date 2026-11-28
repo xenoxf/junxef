@@ -55,6 +55,27 @@ export const EntityPhysicsSchema = z
   .strict();
 export type EntityPhysics = z.infer<typeof EntityPhysicsSchema>;
 
+export const AnimatedPropertySchema = z.enum(["x", "y", "rotation", "scaleX", "scaleY", "opacity"]);
+export type AnimatedProperty = z.infer<typeof AnimatedPropertySchema>;
+
+/**
+ * An animation is a cue on the lesson clock. `startMs` lets the agent align a
+ * movement with the exact narration beat instead of firing it when the tool is
+ * called (which used to make every scene animate while it was still being
+ * assembled).
+ */
+export const AnimationSchema = z
+  .object({
+    part: z.string().optional(),
+    property: AnimatedPropertySchema,
+    keyframes: z.array(KeyframeSchema).min(2),
+    durationMs: z.number().positive(),
+    startMs: z.number().nonnegative().default(0),
+    loop: z.boolean().optional(),
+  })
+  .strict();
+export type Animation = z.infer<typeof AnimationSchema>;
+
 export interface Entity {
   id: string;
   kind: EntityKind;
@@ -70,13 +91,7 @@ export interface Entity {
     role?: string;
     agentNote?: string;
     component?: ComponentName;
-    animations?: Array<{
-      part?: string;
-      property: "x" | "y" | "rotation" | "scaleX" | "scaleY" | "opacity";
-      keyframes: Array<{ t: number; value: number; easing?: string }>;
-      durationMs: number;
-      loop?: boolean;
-    }>;
+    animations?: Animation[];
   };
 }
 
@@ -97,24 +112,9 @@ export const EntitySchema: z.ZodType<Entity> = z.lazy(() =>
         role: z.string().optional(),
         agentNote: z.string().optional(),
         component: ComponentNameSchema.optional(),
-        animations: z
-          .array(
-            z
-              .object({
-                part: z.string().optional(),
-                property: z.enum(["x", "y", "rotation", "scaleX", "scaleY", "opacity"]),
-                keyframes: z.array(KeyframeSchema),
-                durationMs: z.number().positive(),
-                loop: z.boolean().optional(),
-              })
-              .strict(),
-          )
-          .optional(),
+        animations: z.array(AnimationSchema).optional(),
       })
       .strict()
       .optional(),
   }),
 );
-
-export const AnimatedPropertySchema = z.enum(["x", "y", "rotation", "scaleX", "scaleY", "opacity"]);
-export type AnimatedProperty = z.infer<typeof AnimatedPropertySchema>;

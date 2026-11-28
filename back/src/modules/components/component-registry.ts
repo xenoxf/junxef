@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   COMPONENT_CATALOG,
   COMPONENT_NAMES,
@@ -40,6 +40,78 @@ const vec = (props: Props, key: string, x: number, y: number): { x: number; y: n
   return { x, y };
 };
 
+/** Catalog props carry JSON arrays as strings so they survive LLM tool args. */
+const jsonArray = (value: JsonValue | undefined): JsonValue[] => {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? (parsed as JsonValue[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const pointsOf = (value: JsonValue | undefined): Array<{ x: number; y: number }> =>
+  jsonArray(value)
+    .filter((item) => item !== null && typeof item === "object" && !Array.isArray(item))
+    .map((item) => {
+      const point = item as Record<string, JsonValue>;
+      return { x: num(point, "x", 0), y: num(point, "y", 0) };
+    });
+
+const itemsOf = (value: JsonValue | undefined): Array<{ label: string; tone: DesignTone }> =>
+  jsonArray(value)
+    .map((item) => {
+      const record = item !== null && typeof item === "object" && !Array.isArray(item)
+        ? (item as Record<string, JsonValue>)
+        : {};
+      const parsed = DesignToneSchema.safeParse(record["tone"]);
+      return { label: str(record, "label"), tone: parsed.success ? parsed.data : ("primary" as DesignTone) };
+    })
+    .filter((item) => item.label.length > 0);
+
+/** Approximate visual bounds used to size target-bound components. */
+const boundsOf = (entity: Entity): { w: number; h: number } => {
+  const geometry = entity.geometry;
+  if (!geometry) return { w: 120, h: 80 };
+  switch (geometry.type) {
+    case "rect":
+      return { w: geometry.w, h: geometry.h };
+    case "ellipse":
+      return { w: geometry.rx * 2, h: geometry.ry * 2 };
+    case "text":
+      return { w: Math.max(24, geometry.text.length * geometry.fontSize * 0.6), h: geometry.fontSize * 1.4 };
+    case "line":
+      return {
+        w: Math.abs(geometry.to.x - geometry.from.x),
+        h: Math.abs(geometry.to.y - geometry.from.y),
+      };
+    case "polyline": {
+      const xs = geometry.points.map((point) => point.x);
+      const ys = geometry.points.map((point) => point.y);
+      return xs.length
+        ? { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+        : { w: 120, h: 80 };
+    }
+    case "particle":
+      return { w: geometry.spread * 2, h: geometry.spread * 2 };
+    case "image":
+    case "svg":
+      return { w: 160, h: 100 };
+    case "path": {
+      const numbers = [...geometry.d.matchAll(/-?[\d.]+/g)].map((match) => Number(match[0]));
+      if (numbers.length < 4) return { w: 120, h: 80 };
+      const xs = numbers.filter((_, index) => index % 2 === 0);
+      const ys = numbers.filter((_, index) => index % 2 === 1);
+      return {
+        w: Math.max(...xs) - Math.min(...xs),
+        h: Math.max(...ys) - Math.min(...ys),
+      };
+    }
+  }
+};
+
 function part(
   parentId: string,
   name: string,
@@ -66,7 +138,13 @@ interface BuiltShape {
   parts?: Record<string, Entity>;
 }
 
-function build(name: ComponentName, props: Props, id: string): BuiltShape {
+function build(
+  name: ComponentName,
+  props: Props,
+  id: string,
+  at: { x: number; y: number },
+  target?: Entity,
+): BuiltShape {
   const tone = toneOf(props);
   const toneStyle: VisualStyle = { fill: DESIGN_TOKENS[tone].soft, stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 };
   const textStyle: VisualStyle = { fill: DESIGN_TOKENS[tone].color };
@@ -108,29 +186,34 @@ function build(name: ComponentName, props: Props, id: string): BuiltShape {
           ? `M ${from.x} ${from.y} Q ${(from.x + to.x) / 2} ${from.y - 60} ${to.x} ${to.y}`
           : `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
       const label = str(props, "label");
-      const parts: Record<string, Entity> = {
-        head: part(id, "head", { type: "path", d: head }, { fill: DESIGN_TOKENS[tone].color }),
+      return {
+        geometry: { type: "path", d },
+        style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 3 },
+        parts: {
+          head: part(id, "head", { type: "path", d: head }, { fill: DESIGN_TOKENS[tone].color }),
+          label: part(
+            id,
+            "label",
+            { type: "text", text: label, fontSize: 14 },
+            textStyle,
+            (from.x + to.x) / 2,
+            (from.y + to.y) / 2 - 18,
+          ),
+        },
       };
-      if (label) {
-        parts.label = part(
-          id,
-          "label",
-          { type: "text", text: label, fontSize: 14 },
-          textStyle,
-          (from.x + to.x) / 2,
-          (from.y + to.y) / 2 - 18,
-        );
-      }
-      return { geometry: { type: "path", d }, style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 3 }, parts };
     }
     case "calloutLabel": {
       const text = str(props, "text", "…");
       const labelW = Math.min(220, Math.max(80, text.length * 8 + 20));
+      // The leader line ends at the target, expressed in the label's local
+      // coordinates. Without a resolvable target it keeps a short default tail.
+      const tipX = target ? target.transform.x - at.x : labelW / 2 + 30;
+      const tipY = target ? target.transform.y - at.y : 76;
       return {
         geometry: { type: "rect", w: labelW, h: 36, radius: 8 },
         style: toneStyle,
         parts: {
-          line: part(id, "line", { type: "path", d: `M ${labelW / 2} 36 L ${labelW / 2 + 30} 76` }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }),
+          line: part(id, "line", { type: "path", d: `M ${labelW / 2} 36 L ${tipX} ${tipY}` }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }),
           text: part(id, "text", { type: "text", text, fontSize: 16 }, textStyle, 10, 10),
         },
       };
@@ -155,6 +238,21 @@ function build(name: ComponentName, props: Props, id: string): BuiltShape {
         parts: {
           equation: part(id, "equation", { type: "text", text: str(props, "equation", "…"), fontSize: 22 }, textStyle, 18, 16),
           caption: part(id, "caption", { type: "text", text: str(props, "caption"), fontSize: 13 }, { fill: "#cbd5e1" }, 18, 54),
+        },
+      };
+    }
+    case "functionPlot": {
+      const plotW = Math.max(200, num(props, "width", 480));
+      const plotH = Math.max(160, num(props, "height", 300));
+      const pad = 44;
+      return {
+        geometry: { type: "rect", w: plotW, h: plotH, radius: 8 },
+        style: { fill: "#0b1220", stroke: "#1e293b", strokeWidth: 1 },
+        parts: {
+          xAxis: part(id, "xAxis", { type: "line", from: { x: pad, y: plotH - pad }, to: { x: plotW - pad, y: plotH - pad } }, { stroke: "#64748b", strokeWidth: 2 }),
+          yAxis: part(id, "yAxis", { type: "line", from: { x: pad, y: plotH - pad }, to: { x: pad, y: pad } }, { stroke: "#64748b", strokeWidth: 2 }),
+          curve: part(id, "curve", { type: "path", d: str(props, "d", "") }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 3, fill: "none" }),
+          label: part(id, "label", { type: "text", text: str(props, "expression", "f(x)"), fontSize: 14 }, textStyle, pad, 12),
         },
       };
     }
@@ -195,9 +293,56 @@ function build(name: ComponentName, props: Props, id: string): BuiltShape {
       };
     }
     case "highlightFrame": {
+      const bounds = target ? boundsOf(target) : { w: 120, h: 80 };
       return {
-        geometry: { type: "rect", w: 120, h: 80, radius: 8 },
+        geometry: {
+          type: "rect",
+          w: Math.max(40, bounds.w + 16),
+          h: Math.max(40, bounds.h + 16),
+          radius: 8,
+        },
         style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 4, glow: 12 },
+      };
+    }
+    case "badge": {
+      const text = str(props, "text", "1");
+      const radius = Math.max(12, Math.min(28, text.length * 5 + 8));
+      return {
+        geometry: { type: "ellipse", rx: radius, ry: radius },
+        style: { fill: DESIGN_TOKENS[tone].soft, stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 },
+        parts: {
+          label: part(id, "label", { type: "text", text, fontSize: radius, align: "center" }, textStyle, 0, -radius / 2),
+        },
+      };
+    }
+    case "legend": {
+      const items = itemsOf(props["items"]).slice(0, 8);
+      const rowH = 26;
+      const width = Math.max(140, ...items.map((item) => item.label.length * 9 + 60));
+      const parts: Record<string, Entity> = {};
+      items.forEach((item, index) => {
+        const y = 12 + index * rowH;
+        parts[`item${index}`] = part(
+          id,
+          `item${index}`,
+          { type: "rect", w: 12, h: 12, radius: 3 },
+          { fill: DESIGN_TOKENS[item.tone].color },
+          12,
+          y,
+        );
+        parts[`item${index}Label`] = part(
+          id,
+          `item${index}Label`,
+          { type: "text", text: item.label, fontSize: 14 },
+          { fill: "#e2e8f0" },
+          34,
+          y - 2,
+        );
+      });
+      return {
+        geometry: { type: "rect", w: width, h: 24 + items.length * rowH, radius: 8 },
+        style: { fill: "#0f172a", stroke: "#334155", strokeWidth: 1 },
+        parts,
       };
     }
     case "dimensionLine": {
@@ -207,8 +352,8 @@ function build(name: ComponentName, props: Props, id: string): BuiltShape {
       const parts: Record<string, Entity> = {
         tickStart: part(id, "tickStart", { type: "line", from: { x: from.x - 6, y: from.y }, to: { x: from.x + 6, y: from.y } }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }),
         tickEnd: part(id, "tickEnd", { type: "line", from: { x: to.x - 6, y: to.y }, to: { x: to.x + 6, y: to.y } }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }),
+        label: part(id, "label", { type: "text", text: label, fontSize: 13 }, textStyle, (from.x + to.x) / 2 + 8, (from.y + to.y) / 2),
       };
-      if (label) parts.label = part(id, "label", { type: "text", text: label, fontSize: 13 }, textStyle, (from.x + to.x) / 2 + 8, (from.y + to.y) / 2);
       return { geometry: { type: "line", from, to }, style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }, parts };
     }
     case "titleCard": {
@@ -253,8 +398,12 @@ function build(name: ComponentName, props: Props, id: string): BuiltShape {
     }
     case "ellipse":
       return { geometry: { type: "ellipse", rx: num(props, "rx", w / 2), ry: num(props, "ry", h / 2) }, style: toneStyle };
+    case "polyline": {
+      const points = pointsOf(props["points"]);
+      const geometry: Geometry = { type: "polyline", points, closed: props["closed"] === true };
+      return { geometry, style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 } };
+    }
     case "line":
-    case "polyline":
     case "path": {
       const d = str(props, "d");
       const from = vec(props, "from", 0, 0);
@@ -264,11 +413,11 @@ function build(name: ComponentName, props: Props, id: string): BuiltShape {
         : { type: "path", d: `M ${from.x} ${from.y} L ${to.x} ${to.y}` };
       return { geometry, style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 } };
     }
-    case "text":
-    case "badge":
-    case "legend": {
-      const content = str(props, "text") || str(props, "items") || str(props, "left");
-      return { geometry: { type: "text", text: content || str(props, "title"), fontSize: num(props, "fontSize", 18) }, style: textStyle };
+    case "text": {
+      return {
+        geometry: { type: "text", text: str(props, "text"), fontSize: num(props, "fontSize", 18) },
+        style: textStyle,
+      };
     }
     case "image":
       return { geometry: { type: "image", url: str(props, "url") }, style: {} };
@@ -304,22 +453,65 @@ export class ComponentRegistry {
     return spec;
   }
 
+  /**
+   * Validate only when the agent instantiates a component. The preview endpoint
+   * stays permissive so designers can inspect partially-filled examples.
+   */
+  validateProps(name: ComponentName, props: Props): void {
+    const spec = this.describe(name);
+    const problems: string[] = [];
+    for (const [key, definition] of Object.entries(spec.props)) {
+      const value = props[key];
+      if (value === undefined || value === null) {
+        if (definition.required) problems.push(`${key} is required`);
+        continue;
+      }
+      switch (definition.type) {
+        case "string":
+          if (typeof value !== "string") problems.push(`${key} must be a string`);
+          break;
+        case "number":
+          if (typeof value !== "number" || !Number.isFinite(value)) problems.push(`${key} must be a number`);
+          break;
+        case "boolean":
+          if (typeof value !== "boolean") problems.push(`${key} must be a boolean`);
+          break;
+        case "vec2":
+          if (
+            !value ||
+            typeof value !== "object" ||
+            Array.isArray(value) ||
+            typeof (value as Record<string, unknown>).x !== "number" ||
+            typeof (value as Record<string, unknown>).y !== "number"
+          ) {
+            problems.push(`${key} must be {x, y}`);
+          }
+          break;
+        case "tone":
+          if (!DesignToneSchema.safeParse(value).success) problems.push(`${key} must be a design tone`);
+          break;
+        case "enum":
+          if (definition.values && !definition.values.includes(String(value))) {
+            problems.push(`${key} must be one of ${definition.values.join(", ")}`);
+          }
+          break;
+      }
+    }
+    if (problems.length > 0) {
+      throw new BadRequestException(`${name}: ${problems.join("; ")}`);
+    }
+  }
+
   instantiate(
     name: ComponentName,
     props: Props,
     at: { x: number; y: number },
     id: string,
     overrides?: { parentId?: string; layer?: string; note?: string },
+    target?: Entity,
   ): Entity {
     if (!COMPONENT_NAMES.includes(name)) throw new NotFoundException(`Unknown component ${name}`);
-    const built = build(name, props, id);
-    const spec = this.describe(name);
-    const parts: Record<string, Entity> = { ...(built.parts ?? {}) };
-    for (const partName of spec.parts) {
-      if (!parts[partName]) {
-        parts[partName] = part(id, partName, { type: "rect", w: 1, h: 1 }, { opacity: 0 });
-      }
-    }
+    const built = build(name, props, id, at, target);
     return {
       id,
       kind: built.geometry.type === "text" ? "text" : built.geometry.type === "particle" ? "particle" : "shape",
@@ -328,10 +520,10 @@ export class ComponentRegistry {
       transform: { ...DEFAULT_TRANSFORM, x: at.x, y: at.y, anchorX: 0, anchorY: 0 },
       style: built.style,
       geometry: built.geometry,
-      parts,
+      parts: { ...(built.parts ?? {}) },
       meta: {
         component: name,
-        label: str(props, "label") || undefined,
+        label: str(props, "label") || str(props, "targetId") || undefined,
         agentNote: overrides?.note,
       },
     };

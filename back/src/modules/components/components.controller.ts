@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from "@nestjs/common";
 import { ComponentNameSchema, type ComponentName } from "@junxef/shared";
 import { ComponentRegistry } from "./component-registry";
 
@@ -17,7 +17,7 @@ export class ComponentsController {
   @Get(":name")
   describe(@Param("name") name: string): unknown {
     const parsed = ComponentNameSchema.safeParse(name);
-    if (!parsed.success) return { error: "UNKNOWN_COMPONENT" };
+    if (!parsed.success) throw new NotFoundException("UNKNOWN_COMPONENT");
     return this.registry.describe(parsed.data as ComponentName);
   }
 
@@ -26,7 +26,10 @@ export class ComponentsController {
     @Body() body: { name: string; props: Record<string, unknown>; at: { x: number; y: number } },
   ): unknown {
     const parsed = ComponentNameSchema.safeParse(body?.name);
-    if (!parsed.success) return { error: "UNKNOWN_COMPONENT" };
+    if (!parsed.success) throw new NotFoundException("UNKNOWN_COMPONENT");
+    if (!body?.props || typeof body.props !== "object" || Array.isArray(body.props)) {
+      throw new BadRequestException("props debe ser un objeto");
+    }
     const id = `preview_${parsed.data}`;
     return this.registry.instantiate(
       parsed.data as ComponentName,

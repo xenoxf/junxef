@@ -31,6 +31,7 @@ export const NarrationSegmentSchema = z
     durationMs: z.number().nonnegative().optional(),
     rate: z.number().positive().optional(),
     voice: z.string().optional(),
+    language: z.string().optional(),
     wordTimings: z.array(WordTimingSchema).optional(),
     status: NarrationStatusSchema.default("pending"),
   })
@@ -46,6 +47,19 @@ export const CameraSchema = z
   })
   .strict();
 export type Camera = z.infer<typeof CameraSchema>;
+
+/** A camera move on the lesson clock. Multiple cues compose a camera path. */
+export const CameraCueSchema = z
+  .object({
+    atMs: z.number().nonnegative(),
+    x: z.number().finite(),
+    y: z.number().finite(),
+    zoom: z.number().positive(),
+    rotation: z.number().finite(),
+    durationMs: z.number().nonnegative(),
+  })
+  .strict();
+export type CameraCue = z.infer<typeof CameraCueSchema>;
 
 export const TimelineSchema = z
   .object({
@@ -74,6 +88,7 @@ export const WorldSchema = z
       })
       .strict(),
     camera: CameraSchema,
+    cameraCues: z.array(CameraCueSchema).default([]),
     renderer: RendererSchema,
     layers: z.array(z.string()),
     entities: z.record(z.string(), EntitySchema),
@@ -119,6 +134,7 @@ export const WorldOpSchema = z.discriminatedUnion("op", [
     property: AnimatedPropertySchema,
     keyframes: z.array(KeyframeSchema).min(2),
     durationMs: z.number().positive(),
+    startMs: z.number().nonnegative().optional(),
     loop: z.boolean().optional(),
   }).strict(),
   z.object({
@@ -128,6 +144,7 @@ export const WorldOpSchema = z.discriminatedUnion("op", [
     zoom: z.number().positive().optional(),
     rotation: z.number().finite().optional(),
     durationMs: z.number().nonnegative().optional(),
+    atMs: z.number().nonnegative().optional(),
   }).strict(),
   z.object({
     op: z.literal("timeline.control"),
@@ -173,3 +190,35 @@ export const WorldSnapshotSchema = z
   })
   .strict();
 export type WorldSnapshot = z.infer<typeof WorldSnapshotSchema>;
+
+/** Rough duration used to reserve timeline space before audio exists. */
+export function estimateNarrationMs(text: string, rate = 1): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  const wordsPerSecond = 2.6 * Math.max(0.25, rate);
+  return Math.max(900, Math.round((words / wordsPerSecond) * 1000));
+}
+
+export function narrationEndMs(segment: NarrationSegment): number {
+  return segment.t + (segment.durationMs ?? estimateNarrationMs(segment.text, segment.rate));
+}
+
+/**
+ * The lesson ends when the last visual or spoken cue ends. Keeping this in one
+ * place means the timeline, the stage clock and the agent all agree.
+ */
+export function worldDurationMs(world: World): number {
+  const animationEnd = Object.values(world.entities).flatMap((entity) => {
+    const own = (entity.meta?.animations ?? []).map(
+      (animation) => animation.startMs + animation.durationMs,
+    );
+    const parts = Object.values(entity.parts ?? {}).flatMap((part) =>
+      (part.meta?.animations ?? []).map(
+        (animation) => animation.startMs + animation.durationMs,
+      ),
+    );
+    return [...own, ...parts];
+  });
+  const narrationEnd = world.narration.map(narrationEndMs);
+  const cameraEnd = (world.cameraCues ?? []).map((cue) => cue.atMs + cue.durationMs);
+  return Math.max(0, ...animationEnd, ...narrationEnd, ...cameraEnd);
+}

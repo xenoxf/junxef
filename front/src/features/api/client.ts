@@ -1,4 +1,5 @@
 import type { AudioEvent, RealtimeEvent, World } from "@junxef/shared";
+import { log, logDev, logError } from "../debug/log";
 
 const API = "/api/v1";
 
@@ -39,12 +40,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
     headers.set("x-csrf-token", readCsrf());
   }
-  const response = await fetch(`${API}${path}`, {
-    ...init,
-    method,
-    headers,
-    credentials: "include",
-  });
+  log("api", `${method} ${path} → enviando`);
+  const started = performance.now();
+  let response: Response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      ...init,
+      method,
+      headers,
+      credentials: "include",
+    });
+  } catch (cause) {
+    logError("api", `${method} ${path} → sin conexión`, cause);
+    throw new Error("No se pudo conectar con el servidor. Comprueba que el backend esté en marcha.");
+  }
+  const elapsed = Math.round(performance.now() - started);
+  log("api", `${method} ${path} → ${response.status} (${elapsed} ms)`);
   if (!response.ok) {
     let message = `${response.status}`;
     try {
@@ -53,7 +64,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore
     }
-    throw new Error(message);
+    const friendly = response.status >= 500
+      ? `El servidor no responde (${response.status}). Comprueba que el backend esté en marcha.`
+      : response.status === 401
+        ? "Sesión no válida. Vuelve a entrar en tu cuenta."
+        : message;
+    logError("api", `${method} ${path} → ${friendly}`);
+    throw new Error(friendly);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -114,7 +131,14 @@ export async function listComponents(): Promise<ComponentSummary[]> {
 
 export async function uploadSnapshot(
   worldId: string,
-  snapshot: { dataUrl: string; width: number; height: number; capturedAt: string },
+  snapshot: {
+    dataUrl: string;
+    width: number;
+    height: number;
+    capturedAt: string;
+    revision: number;
+    runId?: string;
+  },
 ): Promise<void> {
   await request(`/worlds/${worldId}/snapshot`, {
     method: "POST",
@@ -124,26 +148,50 @@ export async function uploadSnapshot(
 
 export function subscribeToEvents(
   conversationId: string,
-  onEvent: (event: RealtimeEvent) => void,
+  onEvent: (event: RealtimeEvent, eventId: string) => void,
   onError?: (error: Error) => void,
+  after?: string,
+  onOpen?: () => void,
 ): () => void {
-  const source = new EventSource(`${API}/conversations/${conversationId}/stream`, {
+  const cursor = after ? `?after=${encodeURIComponent(after)}` : "";
+  log("sse", `conectando a stream de ${conversationId} desde ${after ?? "0"}`);
+  const source = new EventSource(`${API}/conversations/${conversationId}/stream${cursor}`, {
     withCredentials: true,
   });
+  const seen = new Set<string>();
+  source.onopen = () => {
+    log("sse", `stream abierto · ${conversationId}`);
+    onOpen?.();
+  };
   const handler = (message: MessageEvent<string>) => {
+    const id = message.lastEventId;
+    if (id && seen.has(id)) {
+      log("sse", `evento duplicado ${id} descartado`);
+      return;
+    }
+    if (id) seen.add(id);
     try {
-      onEvent(JSON.parse(message.data) as RealtimeEvent);
-    } catch {
-      // ignore malformed frames
+      const event = JSON.parse(message.data) as RealtimeEvent;
+      logDev("sse", `evento ${event.type}`, event);
+      onEvent(event, id);
+    } catch (cause) {
+      logError("sse", "trama malformada descartada", cause);
     }
   };
   for (const type of [
-    "run.started", "step", "world_delta", "text", "narration", "agent_thought", "error", "done",
+    "run.started", "step", "world_delta", "text", "narration", "agent_thought",
+    "snapshot.request", "error", "done",
   ]) {
     source.addEventListener(type, handler as EventListener);
   }
-  source.onerror = () => onError?.(new Error("SSE connection lost"));
-  return () => source.close();
+  source.onerror = (cause) => {
+    logError("sse", "conexión perdida o rechazada", cause);
+    onError?.(new Error("Se perdió la conexión con el stream de la lección."));
+  };
+  return () => {
+    log("sse", `cerrando stream de ${conversationId}`);
+    source.close();
+  };
 }
 
 export class NarrationSocket {
@@ -151,20 +199,42 @@ export class NarrationSocket {
 
   connect(token: string, onEvent: (event: AudioEvent) => void): () => void {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    this.socket = new WebSocket(`${protocol}//${window.location.host}/ws/narration`);
-    this.socket.onopen = () => this.socket?.send(JSON.stringify({ type: "subscribe", token }));
-    this.socket.onmessage = (message) => {
+    log("ws", "conectando a /ws/narration");
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws/narration`);
+    this.socket = ws;
+    ws.onopen = () => {
+      log("ws", "socket abierto · suscribiendo");
+      // Nest's WsAdapter dispatches on { event, data }, not { type, ... }.
+      ws.send(JSON.stringify({ event: "subscribe", data: { token } }));
+    };
+    ws.onmessage = (message) => {
       try {
-        const data = JSON.parse(String(message.data)) as AudioEvent;
-        if ("type" in data) onEvent(data);
-      } catch {
-        // ignore
+        const raw = JSON.parse(String(message.data)) as Record<string, unknown>;
+        const type = String(raw.type ?? raw.event ?? "");
+        const data = raw as AudioEvent;
+        logDev("ws", `evento ${type}`, data);
+        if (type) onEvent(data);
+      } catch (cause) {
+        logError("ws", "trama malformada descartada", cause);
       }
     };
-    return () => this.socket?.close();
+    ws.onerror = (cause) => logError("ws", "error de socket", cause);
+    ws.onclose = () => {
+      log("ws", "socket cerrado");
+      if (this.socket === ws) this.socket = null;
+    };
+    return () => {
+      log("ws", "cerrando socket");
+      if (this.socket === ws) this.socket = null;
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.close();
+    };
   }
 
   disconnect(): void {
-    this.socket?.close();
+    const ws = this.socket;
+    this.socket = null;
+    ws?.close();
   }
 }

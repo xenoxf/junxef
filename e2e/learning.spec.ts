@@ -24,6 +24,13 @@ test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   );
   await expect(page.locator(".lesson-list button").first()).toBeVisible();
 
+  // The lesson is a real scene driven by one clock, with playback controls.
+  await expect(page.locator(".lesson-player")).toBeVisible();
+  expect(await page.locator(".canvas-stage svg [data-entity]").count()).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Pausar lección" }).click();
+  await expect(page.getByRole("button", { name: "Reproducir lección" })).toBeVisible();
+  await page.getByRole("button", { name: "Reproducir lección" }).click();
+
   await page.locator(".sidebar-foot button").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Crear cuenta" }).click();

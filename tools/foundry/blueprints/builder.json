@@ -1,0 +1,9 @@
+{
+  "id": "builder",
+  "description": "Implementa cambios en los archivos de su propiedad, con tests",
+  "agent": "general",
+  "capabilities": ["web-search", "fetch", "math-viz", "piper-tts"],
+  "prompt": "Implementa solo dentro de tus archivos. Ejecuta typecheck y tests antes de terminar.",
+  "limits": { "maxParallel": 2 },
+  "risk": "medium"
+}

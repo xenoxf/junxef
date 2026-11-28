@@ -25,6 +25,8 @@ export interface AppConfig {
     passwordMinLength: number;
     smtpUrl: string | null;
     mailFrom: string;
+    devResetCode: boolean;
+    resetSecret: string | null;
   };
 }
 
@@ -33,15 +35,18 @@ export default (): AppConfig => ({
   apiPrefix: process.env.API_PREFIX ?? "/api/v1",
   databaseUrl: process.env.DATABASE_URL ?? null,
   redisUrl: process.env.REDIS_URL ?? null,
-  sessionTtlSeconds: Number(process.env.SESSION_TTL_SECONDS ?? 86400),
+  // Anonymous/guest sessions live 7 days; authenticated user sessions use
+  // auth.sessionTtlSeconds (30 days) and are refreshed on validation.
+  sessionTtlSeconds: Number(process.env.ANON_SESSION_TTL_SECONDS ?? 7 * 24 * 60 * 60),
   openRouter: {
     apiKey: process.env.OPENROUTER_API_KEY ?? null,
     baseUrl: process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
     planningModel: process.env.PLANNING_MODEL ?? "openrouter/free",
     buildingModel: process.env.BUILDING_MODEL ?? "openrouter/free",
     reviewModel: process.env.REVIEW_MODEL ?? "openrouter/free",
+    // One primary model plus two fallbacks = MAX_MODELS (3) in the adapter.
     fallbackModels: (process.env.FALLBACK_MODELS ??
-      "recursive/flint-v1.0:free,nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-ultra-550b-a55b:free")
+      "nvidia/nemotron-3.5-super-vl:free,recursive/flint-v1.0:free")
       .split(",")
       .map((model) => model.trim())
       .filter(Boolean),
@@ -59,5 +64,7 @@ export default (): AppConfig => ({
     passwordMinLength: Number(process.env.PASSWORD_MIN_LENGTH ?? 12),
     smtpUrl: process.env.SMTP_URL ?? null,
     mailFrom: process.env.MAIL_FROM ?? "no-reply@junxef.local",
+    devResetCode: process.env.NODE_ENV === "test" || (process.env.AUTH_DEV_RESET_CODE === "true" && process.env.NODE_ENV !== "production"),
+    resetSecret: process.env.RESET_SECRET ?? null,
   },
 });

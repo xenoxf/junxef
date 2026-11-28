@@ -15,9 +15,63 @@ describe("component registry", () => {
     expect(found.map((item) => item.name)).toContain("speechBubble");
   });
 
-  it("describes the parts an agent can animate", () => {
+  it("describes only the parts the registry actually builds", () => {
     const spec = registry.describe("speechBubble");
-    expect(spec.parts).toEqual(["body", "tail", "text"]);
+    expect(spec.parts).toEqual(["tail", "text"]);
+    for (const declared of COMPONENT_CATALOG) {
+      const entity = registry.instantiate(
+        declared.name as ComponentName,
+        asProps({ text: "hola", tail: "left", targetId: "target" }),
+        { x: 0, y: 0 },
+        `check_${declared.name}`,
+      );
+      for (const partName of declared.parts) {
+        const built = entity.parts?.[partName];
+        expect(built, `${declared.name}.${partName}`).toBeDefined();
+        expect(built?.style.opacity ?? 1, `${declared.name}.${partName} is an invisible filler`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("builds a polyline from its points prop", () => {
+    const entity = registry.instantiate(
+      "polyline",
+      asProps({ points: JSON.stringify([{ x: 0, y: 0 }, { x: 30, y: 40 }, { x: 60, y: 0 }]), closed: true }),
+      { x: 0, y: 0 },
+      "poly1",
+    );
+    expect(entity.geometry).toMatchObject({
+      type: "polyline",
+      closed: true,
+      points: [{ x: 0, y: 0 }, { x: 30, y: 40 }, { x: 60, y: 0 }],
+    });
+  });
+
+  it("renders legend items as swatches and captions, not raw JSON", () => {
+    const items = JSON.stringify([
+      { label: "electrón", tone: "accent" },
+      { label: "protón", tone: "danger" },
+    ]);
+    const entity = registry.instantiate("legend", asProps({ items }), { x: 0, y: 0 }, "legend1");
+    expect(entity.geometry?.type).toBe("rect");
+    expect(Object.keys(entity.parts ?? {})).toEqual([
+      "item0", "item0Label", "item1", "item1Label",
+    ]);
+    expect(entity.parts?.item0?.geometry).toMatchObject({ type: "rect" });
+    expect(entity.parts?.item0Label?.geometry).toMatchObject({ type: "text", text: "electrón" });
+    expect(JSON.stringify(entity)).not.toContain(items);
+  });
+
+  it("gives a badge a filled background and a text label", () => {
+    const entity = registry.instantiate(
+      "badge",
+      asProps({ text: "2", tone: "accent" }),
+      { x: 0, y: 0 },
+      "badge1",
+    );
+    expect(entity.geometry?.type).toBe("ellipse");
+    expect(entity.style.fill).toBeDefined();
+    expect(entity.parts?.label?.geometry).toMatchObject({ type: "text", text: "2" });
   });
 
   it("instantiates a speech bubble with animatable parts", () => {

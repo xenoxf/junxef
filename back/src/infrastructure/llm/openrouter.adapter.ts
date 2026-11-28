@@ -38,6 +38,12 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 const isRetryable = (status: number): boolean =>
   status === 408 || status === 429 || status >= 500;
 
+/**
+ * 401/403 means the key is invalid or lacks permission. Retrying or rotating
+ * models cannot fix that, so this error bypasses the retry loop entirely.
+ */
+class OpenRouterAuthError extends Error {}
+
 @Injectable()
 export class OpenRouterAdapter implements LlmPort {
   readonly kind = "openrouter" as const;
@@ -94,7 +100,9 @@ export class OpenRouterAdapter implements LlmPort {
             const detail = await response.text();
             const problem = `${model}: ${response.status} ${detail.slice(0, 120)}`;
             problems.push(problem);
-            if (response.status === 401 || response.status === 403) throw new Error(problem);
+            if (response.status === 401 || response.status === 403) {
+              throw new OpenRouterAuthError(problem);
+            }
             if (isRetryable(response.status) && attempt < MAX_ATTEMPTS_PER_MODEL) {
               await sleep(200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 120));
               continue;
@@ -157,6 +165,7 @@ export class OpenRouterAdapter implements LlmPort {
             },
           };
         } catch (error) {
+          if (error instanceof OpenRouterAuthError) throw error;
           const problem = error instanceof Error ? error.message : String(error);
           problems.push(problem);
           if (problem.includes("OPENROUTER_API_KEY")) throw error;

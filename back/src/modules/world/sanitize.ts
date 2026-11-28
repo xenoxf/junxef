@@ -75,6 +75,9 @@ export function sanitizeDelta(world: World, input: WorldDelta): SanitizedDelta {
           break;
         }
         op.id = id;
+        if (op.op === "entity.animate") {
+          op.startMs = op.startMs === undefined ? 0 : Math.max(0, op.startMs);
+        }
         validOps.push(op);
         break;
       }
@@ -99,6 +102,7 @@ export function sanitizeDelta(world: World, input: WorldDelta): SanitizedDelta {
       case "camera.set": {
         op.x = clamp(op.x);
         op.y = clamp(op.y);
+        if (op.atMs !== undefined) op.atMs = Math.max(0, op.atMs);
         validOps.push(op);
         break;
       }

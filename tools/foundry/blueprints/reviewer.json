@@ -1,0 +1,9 @@
+{
+  "id": "reviewer",
+  "description": "Revisión de diffs con hallazgos MUST/SHOULD/CONSIDER",
+  "agent": "general",
+  "capabilities": ["code-review"],
+  "prompt": "Revisa el diff sin modificarlo. Reporta hallazgos por severidad con archivo:línea.",
+  "limits": { "maxParallel": 2 },
+  "risk": "low"
+}

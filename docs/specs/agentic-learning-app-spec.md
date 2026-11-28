@@ -12,7 +12,8 @@ El producto es un profesor visual con agente. Un usuario pide «aprender a regat
         │<─── SSE (control) ─────┤
         │<─── WS (audio) ────────┤
         │                        ├──> [OpenRouter] (LLM)
-        │                        ├──> [ElevenLabs] → [Cartesia] (TTS)
+        │                        ├──> [SearXNG] + [Jina Reader] (investigación web)
+        │                        ├──> [Piper] local / WASM (TTS)
         │                        └──> [Redis] (caché, streams, eventos)
 ```
 
@@ -26,11 +27,11 @@ Event-sourced. `revision` monotónica; cada `WorldDelta` se aplica de forma ató
 
 ### Component Registry
 
-26 componentes con `parts`, props y ejemplo canónico: primitivas (`rect`, `ellipse`, `line`, `arrow`, `text`, …) y semánticos (`speechBubble`, `calloutLabel`, `dimensionLine`, `stepCard`, `equationCard`, `comparisonSplit`, `orbitRing`, `wavefront`, `fieldGrid`, `progressTrack`, …). Tokens de diseño compartidos. `component.bind` mantiene flechas y globos adheridos a entidades animadas.
+27 componentes con `parts`, props y ejemplo canónico: primitivas (`rect`, `ellipse`, `line`, `polyline`, `path`, `arrow`, `text`, …) y semánticos (`speechBubble`, `calloutLabel`, `dimensionLine`, `stepCard`, `equationCard`, `functionPlot`, `comparisonSplit`, `orbitRing`, `wavefront`, `fieldGrid`, `progressTrack`, …). Tokens de diseño compartidos. `component.bind` mantiene flechas y globos adheridos a entidades animadas; el front debe consumir `world.bindings`.
 
 ### Herramientas y modos
 
-33 herramientas tipadas, agrupadas por namespaces (`world.*`, `entity.*`, `component.*`, `annotate.*`, `narrate.*`, `plan.*`, `memory.*`, `step.*`). Modos: `planning`, `storyboard`, `building`, `narrating`, `reviewing`. Cada modo expone un subconjunto (progressive disclosure). Todas las llamadas se validan con Zod antes de ejecutarse.
+35 herramientas tipadas, agrupadas por namespaces (`world.*`, `entity.*`, `component.*`, `annotate.*`, `narrate.*`, `web.*`, `math.*`, `plan.*`, `memory.*`, `step.*`). Modos: `planning`, `storyboard`, `building`, `narrating`, `reviewing`. Cada modo expone un subconjunto (progressive disclosure). Todas las llamadas se validan con Zod antes de ejecutarse. `web.search`/`web.open` consultan SearXNG y Jina Reader con guardia SSRF y citan fuentes; `math.plot` muestrea expresiones con `mathjs` (sin `eval`) y crea un `functionPlot` con ejes y ticks.
 
 ## API Contracts
 

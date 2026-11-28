@@ -1,0 +1,9 @@
+{
+  "id": "docs",
+  "description": "Documentación y ADRs, sin tocar código",
+  "agent": "general",
+  "capabilities": ["fetch"],
+  "prompt": "Actualiza docs/ y ADRs; verifica que todos los enlaces resuelvan.",
+  "limits": { "maxParallel": 2 },
+  "risk": "low"
+}

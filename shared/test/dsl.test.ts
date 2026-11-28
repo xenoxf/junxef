@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMPONENT_CATALOG,
   COMPONENT_NAMES,
   ComponentNameSchema,
   DEFAULT_TRANSFORM,
@@ -14,9 +15,36 @@ describe("shared DSL", () => {
     expect(COMPONENT_NAMES.sort()).toEqual([...ComponentNameSchema.options].sort());
   });
 
-  it("exposes a complete, unique tool catalog", () => {
-    expect(TOOL_NAMES.length).toBeGreaterThanOrEqual(30);
+  it("exposes a complete, unique tool catalog without the automatic commit stub", () => {
+    expect(TOOL_NAMES).toHaveLength(35);
     expect(new Set(TOOL_NAMES).size).toBe(TOOL_NAMES.length);
+    expect(TOOL_NAMES).not.toContain("world.commit");
+    expect(TOOL_NAMES).toContain("world.branch");
+    expect(TOOL_NAMES).toContain("world.rewind");
+  });
+
+  it("keeps every canonical catalog example valid for component.create", () => {
+    // Examples are JS-like object literals; quoting bare keys makes them JSON.
+    const exampleArgs = (example: string): Record<string, unknown> => {
+      const start = example.indexOf("{");
+      const end = example.lastIndexOf("}");
+      const literal = example
+        .slice(start, end + 1)
+        .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":');
+      return JSON.parse(literal) as Record<string, unknown>;
+    };
+
+    expect(COMPONENT_CATALOG).toHaveLength(27);
+    for (const spec of COMPONENT_CATALOG) {
+      const args = exampleArgs(spec.example);
+      const parsed = parseToolArgs("component.create", args);
+      expect(parsed.success, `${spec.name}: ${parsed.success ? "" : parsed.error.message}`).toBe(true);
+      expect(args, `${spec.name} example needs at`).toHaveProperty("at");
+      const props = (args.props ?? {}) as Record<string, unknown>;
+      for (const [key, definition] of Object.entries(spec.props)) {
+        if (definition.required) expect(props, `${spec.name}.${key}`).toHaveProperty(key);
+      }
+    }
   });
 
   it("accepts a valid world delta", () => {

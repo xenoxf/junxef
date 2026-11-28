@@ -6,6 +6,8 @@ coverage/
 *.log
 test-results/
 playwright-report/
+.foundry/
+tools/foundry/generated/
 .env
 .env.*
 !.env.example

@@ -5,15 +5,22 @@ services:
       dockerfile: back/Dockerfile
     environment:
       PORT: 3001
+      NODE_ENV: production
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       DATABASE_URL: ${DATABASE_URL:-}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+      SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
+      JINA_READER: ${JINA_READER:-on}
+      PIPER_BINARY: ${PIPER_BINARY:-piper}
+      PIPER_MODEL: ${PIPER_MODEL:-}
     ports:
       - "3001:3001"
     depends_on:
       - redis
+      - searxng
 
   front:
     build:
@@ -23,6 +30,15 @@ services:
       - "8080:80"
     depends_on:
       - back
+
+  searxng:
+    image: searxng/searxng:latest
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-junxef-cambia-este-secreto}
+    volumes:
+      - ./docker/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    ports:
+      - "8888:8080"
 
   redis:
     image: redis:7-alpine

@@ -4,6 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  NotFoundException,
   Param,
   Post,
   Query,
@@ -12,10 +13,14 @@ import {
 import { WorldDeltaSchema, type WorldDelta } from "@junxef/shared";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { WorldRuntime } from "./world-runtime";
+import { SnapshotCoordinator } from "./snapshot-coordinator";
 
 @Controller("worlds")
 export class WorldController {
-  constructor(private readonly runtime: WorldRuntime) {}
+  constructor(
+    private readonly runtime: WorldRuntime,
+    private readonly snapshots: SnapshotCoordinator,
+  ) {}
 
   @Post()
   async create(@Req() request: AuthenticatedRequest): Promise<unknown> {
@@ -51,7 +56,13 @@ export class WorldController {
   ): Promise<unknown> {
     await this.assertOwner(id, request);
     try {
-      return await this.runtime.saveSnapshot(id, body);
+      const payload = (body ?? {}) as Record<string, unknown>;
+      const runId = typeof payload.runId === "string" ? payload.runId : undefined;
+      const snapshotInput = { ...payload };
+      delete snapshotInput.runId;
+      const snapshot = await this.runtime.saveSnapshot(id, snapshotInput);
+      if (runId) this.snapshots.resolve(runId, snapshot);
+      return snapshot;
     } catch {
       throw new BadRequestException("Invalid snapshot");
     }
@@ -60,7 +71,9 @@ export class WorldController {
   @Get(":id/snapshot")
   async getSnapshot(@Param("id") id: string, @Req() request: AuthenticatedRequest): Promise<unknown> {
     await this.assertOwner(id, request);
-    return (await this.runtime.getSnapshot(id)) ?? { error: "SNAPSHOT_NOT_FOUND" };
+    const snapshot = await this.runtime.getSnapshot(id);
+    if (!snapshot) throw new NotFoundException("SNAPSHOT_NOT_FOUND");
+    return snapshot;
   }
 
   @Get(":id/events")

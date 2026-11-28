@@ -3,6 +3,7 @@ import {
   TransformSchema,
   VisualStyleSchema,
   WorldSchema,
+  worldDurationMs,
   type Entity,
   type World,
   type WorldDelta,
@@ -44,6 +45,19 @@ function descendants(entities: Record<string, Entity>, rootId: string): string[]
     }
   }
   return [...found];
+}
+
+/** Reparenting an ancestor under its own child would create a cycle. */
+function wouldCreateCycle(entities: Record<string, Entity>, id: string, parentId: string): boolean {
+  if (id === parentId) return true;
+  return descendants(entities, id).includes(parentId);
+}
+
+function arrowHeadPath(from: { x: number; y: number }, to: { x: number; y: number }, size = 12): string {
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  const left = `${to.x - size * Math.cos(angle - 0.5)} ${to.y - size * Math.sin(angle - 0.5)}`;
+  const right = `${to.x - size * Math.cos(angle + 0.5)} ${to.y - size * Math.sin(angle + 0.5)}`;
+  return `M ${to.x} ${to.y} L ${left} L ${right} Z`;
 }
 
 function applyStylePatch(entity: Entity, raw: unknown): void {
@@ -90,6 +104,7 @@ function applyOp(world: World, op: WorldOp, index: number): void {
     case "entity.reparent": {
       const entity = world.entities[op.id];
       if (!entity) break;
+      if (op.parentId && wouldCreateCycle(world.entities, op.id, op.parentId)) break;
       entity.parentId = op.parentId ?? undefined;
       break;
     }
@@ -100,23 +115,33 @@ function applyOp(world: World, op: WorldOp, index: number): void {
       const animations = [...(meta.animations ?? [])].filter(
         (animation) => !(animation.part === op.part && animation.property === op.property),
       );
+      const keyframes = [...op.keyframes].sort((a, b) => a.t - b.t);
       animations.push({
         part: op.part,
         property: op.property,
-        keyframes: op.keyframes,
+        keyframes,
         durationMs: op.durationMs,
+        startMs: op.startMs ?? 0,
         loop: op.loop,
       });
       entity.meta = { ...meta, animations };
       break;
     }
     case "camera.set": {
-      world.camera = {
+      const next = {
         x: op.x,
         y: op.y,
         zoom: op.zoom ?? world.camera.zoom,
         rotation: op.rotation ?? world.camera.rotation,
       };
+      world.camera = next;
+      const durationMs = op.durationMs ?? 0;
+      if (durationMs > 0 || op.atMs !== undefined) {
+        const cue = { atMs: op.atMs ?? 0, ...next, durationMs };
+        const cues = [...(world.cameraCues ?? [])].filter((item) => item.atMs !== cue.atMs);
+        cues.push(cue);
+        world.cameraCues = cues.sort((a, b) => a.atMs - b.atMs);
+      }
       break;
     }
     case "timeline.control": {
@@ -131,13 +156,44 @@ function applyOp(world: World, op: WorldOp, index: number): void {
     }
     case "annotate.arrow": {
       const id = `anno_${world.revision}_${index}`;
+      const color = op.tone ? TONE_COLORS[op.tone] : TONE_COLORS.accent;
+      const parts: Record<string, Entity> = {
+        head: {
+          id: `${id}.head`,
+          kind: "path",
+          parentId: id,
+          layer: "annotations",
+          transform: { ...DEFAULT_TRANSFORM, anchorX: 0, anchorY: 0 },
+          style: { fill: color },
+          geometry: { type: "path", d: arrowHeadPath(op.from, op.to) },
+          meta: { role: "head" },
+        },
+      };
+      if (op.label) {
+        parts.label = {
+          id: `${id}.label`,
+          kind: "text",
+          parentId: id,
+          layer: "annotations",
+          transform: {
+            ...DEFAULT_TRANSFORM,
+            x: (op.from.x + op.to.x) / 2 + 8,
+            y: (op.from.y + op.to.y) / 2 - 10,
+            anchorX: 0,
+            anchorY: 0,
+          },
+          style: { fill: color },
+          geometry: { type: "text", text: op.label, fontSize: 16 },
+          meta: { role: "label" },
+        };
+      }
       world.entities[id] = {
         id,
         kind: "path",
         layer: "annotations",
         transform: { ...DEFAULT_TRANSFORM, anchorX: 0, anchorY: 0 },
         style: {
-          stroke: op.tone ? TONE_COLORS[op.tone] : TONE_COLORS.accent,
+          stroke: color,
           strokeWidth: 3,
           tone: op.tone,
         },
@@ -145,6 +201,7 @@ function applyOp(world: World, op: WorldOp, index: number): void {
           type: "path",
           d: `M ${op.from.x} ${op.from.y} L ${op.to.x} ${op.to.y}`,
         },
+        parts,
         meta: { role: "annotation", label: op.label },
       };
       break;
@@ -183,12 +240,6 @@ export function reduceWorld(current: World, delta: WorldDelta): World {
   const next = structuredClone(current);
   delta.ops.forEach((op, index) => applyOp(next, op, index));
   next.revision = delta.revision;
-  next.timeline.durationMs = Math.max(
-    next.timeline.durationMs,
-    ...Object.values(next.entities)
-      .flatMap((entity) => entity.meta?.animations ?? [])
-      .map((animation) => animation.durationMs),
-    0,
-  );
+  next.timeline.durationMs = Math.max(next.timeline.durationMs, worldDurationMs(next));
   return WorldSchema.parse(next);
 }

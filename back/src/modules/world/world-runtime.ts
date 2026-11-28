@@ -1,4 +1,4 @@
-import { Inject, Injectable, ConflictException, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import {
   WorldSchema,
@@ -28,10 +28,26 @@ export interface ApplyResult {
 
 const worldKey = (id: string): string => `world:${id}`;
 const eventsKey = (id: string): string => `world-events:${id}`;
+const WORLD_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 @Injectable()
 export class WorldRuntime {
+  private readonly locks = new Map<string, Promise<unknown>>();
+
   constructor(@Inject(CACHE_PORT) private readonly cache: CachePort) {}
+
+  /** Serialize mutations of the same world so revision checks are atomic. */
+  private async withLock<T>(worldId: string, task: () => Promise<T>): Promise<T> {
+    const prior = this.locks.get(worldId) ?? Promise.resolve();
+    const run = prior.then(task, task);
+    const clean = run.then(() => undefined, () => undefined);
+    this.locks.set(worldId, clean);
+    try {
+      return await run;
+    } finally {
+      if (this.locks.get(worldId) === clean) this.locks.delete(worldId);
+    }
+  }
 
   async create(sessionId: string, userId: string, title?: string): Promise<World> {
     const world = this.emptyWorld(
@@ -40,7 +56,7 @@ export class WorldRuntime {
     );
     await this.cache.set(`world-owner:${world.id}`, userId, 30 * 24 * 60 * 60);
     await this.persist(world, sessionId);
-    await this.cache.set(eventsKey(world.id), "[]");
+    await this.cache.set(eventsKey(world.id), "[]", WORLD_TTL_SECONDS);
     return world;
   }
 
@@ -61,6 +77,10 @@ export class WorldRuntime {
   }
 
   async apply(delta: WorldDelta): Promise<ApplyResult> {
+    return this.withLock(delta.worldId, () => this.applyLocked(delta));
+  }
+
+  private async applyLocked(delta: WorldDelta): Promise<ApplyResult> {
     const parsed = WorldDeltaSchema.parse(delta);
     const current = await this.require(parsed.worldId);
     if (parsed.revision !== current.revision + 1) {
@@ -117,13 +137,23 @@ export class WorldRuntime {
   }
 
   async rewind(worldId: string, revision: number): Promise<World> {
+    const current = await this.require(worldId);
+    if (!Number.isInteger(revision) || revision < 0 || revision > current.revision) {
+      throw new BadRequestException(`Revisión fuera de rango: 0..${current.revision}`);
+    }
     const events = await this.readEvents(worldId);
     const kept = events.filter((event) => event.revision <= revision);
     const replayed = kept.reduce(
       (world, event) => reduceWorld(world, event.delta),
-      this.emptyWorld(worldId),
+      {
+        ...this.emptyWorld(worldId, current.title),
+        viewport: current.viewport,
+        camera: current.camera,
+        renderer: current.renderer,
+        layers: [...current.layers],
+      },
     );
-    replayed.revision = revision;
+    replayed.revision = kept.length ? (kept.at(-1)?.revision ?? 0) : 0;
     await this.persist(replayed);
     await this.cache.set(eventsKey(worldId), JSON.stringify(kept));
     return replayed;
@@ -154,6 +184,7 @@ export class WorldRuntime {
       title,
       viewport: { width: 1280, height: 720, background: "#0b1220" },
       camera: { x: 640, y: 360, zoom: 1, rotation: 0 },
+      cameraCues: [],
       renderer: "svg",
       layers: ["default", "annotations"],
       entities: {},
@@ -163,7 +194,7 @@ export class WorldRuntime {
   }
 
   private async persist(world: World, sessionId?: string): Promise<void> {
-    await this.cache.set(worldKey(world.id), JSON.stringify(world));
+    await this.cache.set(worldKey(world.id), JSON.stringify(world), WORLD_TTL_SECONDS);
     if (sessionId) {
       await this.cache.set(`session-world:${sessionId}`, world.id);
     }
@@ -172,7 +203,7 @@ export class WorldRuntime {
   private async appendEvent(event: WorldEvent): Promise<void> {
     const events = await this.readEvents(event.worldId);
     events.push(event);
-    await this.cache.set(eventsKey(event.worldId), JSON.stringify(events));
+    await this.cache.set(eventsKey(event.worldId), JSON.stringify(events), WORLD_TTL_SECONDS);
   }
 
   private async readEvents(worldId: string): Promise<WorldEvent[]> {

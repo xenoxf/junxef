@@ -28,22 +28,34 @@ const makeRunner = (llm: LlmPort) => {
 };
 
 describe("token budget", () => {
-  it("caps the number of tools sent on each building turn", () => {
+  it("exposes the full editing toolbox while keeping each turn bounded", () => {
     const definitions = new ToolRegistry().definitionsForMode("building");
-    expect(definitions.length).toBeLessThanOrEqual(20);
+    const names = definitions.map((definition) => (definition as { function: { name: string } }).function.name);
+    expect(definitions.length).toBeLessThanOrEqual(32);
+    for (const name of ["entity.group", "layer.create", "annotate.measure", "world.screenshot", "step.done"]) {
+      expect(names).toContain(name);
+    }
   });
 
-  it("compacts only old tool payloads", () => {
-    const messages: Array<{ role: "user" | "assistant"; content: string }> = [
-      { role: "user", content: "x".repeat(500) },
-      ...Array.from({ length: 12 }, (_, index) => ({
-        role: (index % 2 === 0 ? "assistant" : "user") as "assistant" | "user",
+  it("compacts only old tool payloads and keeps their JSON valid", () => {
+    const payload = JSON.stringify({
+      callId: "old",
+      ok: true,
+      data: { entities: Array.from({ length: 40 }, (_, index) => ({ id: `e${index}` })) },
+    });
+    const messages = [
+      { role: "tool", content: payload, tool_call_id: "old" },
+      { role: "assistant", content: "", tool_calls: [{ id: "old", type: "function", function: { name: "world_describe", arguments: "{}" } }] },
+      ...Array.from({ length: 13 }, (_, index) => ({
+        role: (index % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
         content: `mensaje-${index}-` + "y".repeat(300),
       })),
     ];
     const compacted = compactMessages(messages as never);
-    expect(compacted[0]?.content.length).toBe(180);
-    expect(compacted.at(-1)?.content.length).toBeGreaterThan(180);
+    const first = compacted[0]!;
+    expect(first.content).not.toBe(payload);
+    expect(JSON.parse(first.content as string)).toMatchObject({ callId: "old", ok: true, compacted: true });
+    expect(compacted.at(-1)?.content).toBe(messages.at(-1)?.content);
   });
 });
 
@@ -69,6 +81,32 @@ describe("agent runner", () => {
     expect(result.world.narration.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("visits every phase and cues animations on the lesson clock", async () => {
+    const { runner, runtime } = makeRunner(new MockLlmAdapter());
+    const world = await runtime.create("session-2", "usr-1");
+    const result = await runner.run({
+      sessionId: "session-2",
+      conversationId: "conv-2",
+      worldId: world.id,
+      goal: "Explica el entrelazamiento cuántico",
+    });
+
+    const phases = new Set(
+      result.events.flatMap((event) => (event.type === "step" ? [event.mode] : [])),
+    );
+    for (const phase of ["planning", "storyboard", "building", "narrating", "reviewing"]) {
+      expect(phases).toContain(phase);
+    }
+    const times = result.world.narration.map((segment) => segment.t);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    expect(new Set(times).size).toBe(times.length);
+    const animations = Object.values(result.world.entities).flatMap(
+      (entity) => entity.meta?.animations ?? [],
+    );
+    expect(animations.some((animation) => animation.startMs > 0)).toBe(true);
+    expect(result.world.timeline.durationMs).toBeGreaterThan(0);
+  });
+
   it("routes planning and building steps to different models", async () => {
     const seen: string[] = [];
     class SpyLlm implements LlmPort {
@@ -90,5 +128,80 @@ describe("agent runner", () => {
 
     expect(seen[0]).toBe("planning-model");
     expect(seen[2]).toBe("building-model");
+  });
+
+  it("lets a run spend the full phase budget without hitting the step limit", async () => {
+    class AlwaysDescribeLlm implements LlmPort {
+      readonly kind = "mock" as const;
+      private calls = 0;
+      async act(): Promise<LlmResponse> {
+        const id = `describe-${++this.calls}`;
+        return {
+          toolCalls: [{ id, name: "world.describe", args: {} }],
+          rawAssistantMessage: {
+            role: "assistant",
+            content: "",
+            tool_calls: [
+              { id, type: "function", function: { name: "world.describe", arguments: "{}" } },
+            ],
+          },
+        };
+      }
+    }
+    const { runner, runtime } = makeRunner(new AlwaysDescribeLlm());
+    const world = await runtime.create("session-budget", "usr-1");
+    const result = await runner.run({
+      sessionId: "session-budget",
+      conversationId: "conv-budget",
+      worldId: world.id,
+      goal: "Presupuesto completo",
+    });
+
+    expect(
+      result.events.some(
+        (event) => event.type === "text" && event.delta.includes("límite de trabajo"),
+      ),
+    ).toBe(false);
+    expect(result.events.at(-1)?.type).toBe("done");
+    expect(
+      new Set(result.events.flatMap((event) => (event.type === "step" ? [event.mode] : []))).size,
+    ).toBe(5);
+  });
+
+  it("emits done after the step-limit warning so the client can settle", async () => {
+    class LoopingLlm implements LlmPort {
+      readonly kind = "mock" as const;
+      private calls = 0;
+      async act(): Promise<LlmResponse> {
+        const id = `loop-${++this.calls}`;
+        const args = { next: "planning" };
+        return {
+          toolCalls: [{ id, name: "step.done", args }],
+          rawAssistantMessage: {
+            role: "assistant",
+            content: "",
+            tool_calls: [
+              { id, type: "function", function: { name: "step.done", arguments: JSON.stringify(args) } },
+            ],
+          },
+        };
+      }
+    }
+    const { runner, runtime } = makeRunner(new LoopingLlm());
+    const world = await runtime.create("session-limit", "usr-1");
+    const result = await runner.run({
+      sessionId: "session-limit",
+      conversationId: "conv-limit",
+      worldId: world.id,
+      goal: "Bucle infinito de fases",
+    });
+
+    expect(result.events.some((event) => event.type === "run.started")).toBe(true);
+    expect(
+      result.events.some(
+        (event) => event.type === "text" && event.delta.includes("límite de trabajo"),
+      ),
+    ).toBe(true);
+    expect(result.events.at(-1)).toMatchObject({ type: "done", runId: result.runId });
   });
 });

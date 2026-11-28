@@ -1,9 +1,36 @@
 import { create } from "zustand";
+import { log } from "../features/debug/log";
 import type { RealtimeEvent, World } from "@junxef/shared";
 import type { Conversation, User } from "../features/api/client";
 
 export type RunStatus = "idle" | "starting" | "running" | "done" | "error";
 export type AuthMode = "login" | "register" | "reset";
+export type Theme = "light" | "dark";
+
+const THEME_KEY = "junxef-theme";
+
+function initialTheme(): Theme {
+  try {
+    if (typeof window === "undefined") return "dark";
+    const saved = window.localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  } catch {
+    return "dark";
+  }
+}
+
+function applyTheme(theme: Theme): void {
+  try {
+    if (typeof document === "undefined") return;
+    document.documentElement.dataset.theme = theme;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", theme === "dark" ? "#000000" : "#ffffff");
+  } catch {
+    // theming is cosmetic; the interface still works
+  }
+}
 
 interface AppState {
   user: User | null;
@@ -18,6 +45,7 @@ interface AppState {
   events: RealtimeEvent[];
   caption: string;
   rate: number;
+  theme: Theme;
   error: string | null;
   setUser: (user: User | null) => void;
   setGuest: (guest: boolean) => void;
@@ -32,10 +60,14 @@ interface AppState {
   pushEvent: (event: RealtimeEvent) => void;
   setCaption: (caption: string) => void;
   setRate: (rate: number) => void;
+  setTheme: (theme: Theme) => void;
   setError: (error: string | null) => void;
   resetSession: () => void;
   reset: () => void;
 }
+
+const startupTheme = initialTheme();
+applyTheme(startupTheme);
 
 export const useAppStore = create<AppState>((set) => ({
   user: null,
@@ -50,6 +82,7 @@ export const useAppStore = create<AppState>((set) => ({
   events: [],
   caption: "",
   rate: 1,
+  theme: startupTheme,
   error: null,
   setUser: (user) => set({ user, guest: false, authChecked: true, authModal: null }),
   setGuest: (guest) => set({ guest, authChecked: true }),
@@ -64,9 +97,19 @@ export const useAppStore = create<AppState>((set) => ({
   pushEvent: (event) => set((state) => ({ events: [...state.events, event].slice(-200) })),
   setCaption: (caption) => set({ caption }),
   setRate: (rate) => set({ rate }),
+  setTheme: (theme) => {
+    log("tema", `aplicando ${theme}`);
+    applyTheme(theme);
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // persistence is optional
+    }
+    set({ theme });
+  },
   setError: (error) => set({ error }),
   resetSession: () => set({ conversationId: null, runId: null, world: null, status: "idle", events: [], caption: "", error: null }),
-  reset: () => set({
+  reset: () => set((state) => ({
     user: null,
     guest: false,
     authChecked: false,
@@ -79,6 +122,7 @@ export const useAppStore = create<AppState>((set) => ({
     events: [],
     caption: "",
     rate: 1,
+    theme: state.theme,
     error: null,
-  }),
+  })),
 }));

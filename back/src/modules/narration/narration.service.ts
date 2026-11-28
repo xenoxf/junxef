@@ -1,11 +1,8 @@
-import { Inject, Injectable } from "@nestjs/common";
-import type { NarrationSegment } from "@junxef/shared";
+import { ConflictException, Inject, Injectable } from "@nestjs/common";
+import { estimateNarrationMs, type NarrationSegment } from "@junxef/shared";
 import { TTS_PORT, type TtsPort } from "../../domain/tts-port";
 import { NarrationBus } from "../realtime/narration-bus";
 import { WorldRuntime } from "../world/world-runtime";
-
-const estimateDuration = (text: string, rate = 1): number =>
-  Math.max(800, (text.trim().split(/\s+/).length / (150 * rate)) * 60_000);
 
 @Injectable()
 export class NarrationService {
@@ -22,6 +19,8 @@ export class NarrationService {
         text: segment.text,
         segmentId,
         rate: segment.rate,
+        voiceId: segment.voice,
+        language: segment.language,
       });
 
       this.bus.broadcast(runId, {
@@ -43,7 +42,7 @@ export class NarrationService {
         chunks++;
       }
 
-      const durationMs = result.durationMs ?? estimateDuration(segment.text, segment.rate);
+      const durationMs = result.durationMs ?? estimateNarrationMs(segment.text, segment.rate ?? 1);
       this.bus.broadcast(runId, {
         type: "audio.end",
         segmentId,
@@ -51,30 +50,49 @@ export class NarrationService {
         wordTimings: result.wordTimings,
       });
 
-      const world = await this.runtime.get(worldId);
-      if (!world) return;
       const updated: NarrationSegment = {
         ...segment,
         durationMs,
         status: "done",
         wordTimings: result.wordTimings,
       };
-      await this.runtime.apply({
-        type: "world_delta",
-        worldId,
-        revision: world.revision + 1,
-        source: "system",
-        ops: [{ op: "narrate.add", segment: updated }],
-        note: `TTS ${result.provider}: ${chunks} chunks`,
-      });
+      await this.applyStatus(worldId, updated, result.provider, chunks);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      console.error(`[junxef] TTS ${segmentId}: ${message}`);
       this.bus.broadcast(runId, {
         type: "audio.error",
         segmentId,
         code: "TTS_FAILED",
         message: message.slice(0, 240),
       });
+    }
+  }
+
+  /** Serialize narration completions that race on the same world revision. */
+  private async applyStatus(
+    worldId: string,
+    segment: NarrationSegment,
+    provider: string,
+    chunks: number,
+  ): Promise<void> {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const world = await this.runtime.get(worldId);
+      if (!world) return;
+      try {
+        await this.runtime.apply({
+          type: "world_delta",
+          worldId,
+          revision: world.revision + 1,
+          source: "system",
+          ops: [{ op: "narrate.add", segment }],
+          note: `TTS ${provider}: ${chunks} chunks`,
+        });
+        return;
+      } catch (error) {
+        if (!(error instanceof ConflictException) || attempt === 5) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
+      }
     }
   }
 }

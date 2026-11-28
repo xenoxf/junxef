@@ -1,0 +1,17 @@
+general:
+  instance_name: junxef-search
+  disable_metrics: true
+  enable_metrics: false
+
+search:
+  formats:
+    - html
+    - json
+  safe_search: 1
+  autocomplete: duckduckgo
+
+server:
+  secret_key: "junxef-cambia-este-secreto"
+
+limiter:
+  enabled: false

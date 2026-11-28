@@ -1,0 +1,11 @@
+{
+  "id": "web-search",
+  "kind": "mcp",
+  "plane": "both",
+  "description": "SearXNG self-hosted: búsqueda web sin clave y sin coste por query",
+  "source": "mcp-searxng",
+  "command": "npx",
+  "env": { "SEARXNG_URL": "http://127.0.0.1:8888" },
+  "permissions": ["network:127.0.0.1:8888", "read"],
+  "enabled": true
+}

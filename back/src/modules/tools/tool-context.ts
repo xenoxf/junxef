@@ -11,11 +11,12 @@ import type { ComponentRegistry } from "../components/component-registry";
 /** Everything a tool needs to act, without depending on NestJS or the LLM. */
 export interface ToolContext {
   sessionId: string;
+  conversationId?: string;
   worldId: string;
   runId: string;
   mode: AgentMode;
   world: World;
-  /** Operations accumulated during this turn, committed as one atomic delta. */
+  /** Operations accumulated by the current tool call, committed atomically. */
   ops: WorldOp[];
   runtime: WorldRuntime;
   components: ComponentRegistry;
