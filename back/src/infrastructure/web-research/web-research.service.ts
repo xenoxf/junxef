@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { CACHE_PORT, type CachePort } from "../../domain/ports.js";
 import { readPage } from "./reader.adapter.js";
 import { searxngSearch, type SearchResult } from "./searxng.adapter.js";
+import { assertPublicHttpUrl } from "./ssrf.guard.js";
 
 export interface ResearchContext {
   language?: string;
@@ -35,7 +36,10 @@ export class WebResearchService {
   }
 
   async open(url: string): Promise<OpenedPage> {
-    const key = `web-open:${url}`;
+    // Validar también antes de consultar la caché: una clave envenenada no debe
+    // poder devolver contenido de una URL insegura. La clave es canónica.
+    const safeUrl = assertPublicHttpUrl(url).toString();
+    const key = `web-open:${safeUrl}`;
     const cached = await this.cache.get(key);
     if (cached) {
       try {
@@ -44,7 +48,7 @@ export class WebResearchService {
         // fall through
       }
     }
-    const page = await readPage(url);
+    const page = await readPage(safeUrl);
     await this.cache.set(key, JSON.stringify(page), 900);
     return page;
   }

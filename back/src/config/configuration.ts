@@ -19,6 +19,11 @@ export interface AppConfig {
     cartesiaVoiceId: string;
   };
   corsOrigin: string;
+  webResearch: {
+    /** SearXNG es self-hosted; Jina Reader queda off salvo activación explícita. */
+    jinaReader: "on" | "off";
+    searxngUrl: string;
+  };
   metrics: {
     enabled: boolean;
     costPerMillionTokens: number;
@@ -62,6 +67,11 @@ export default (): AppConfig => ({
     cartesiaVoiceId: process.env.CARTESIA_VOICE_ID ?? "694f9389-aac1-45b6-b726-9d9369183238",
   },
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
+  // Una sola API externa (OpenRouter): el lector Jina está desactivado por defecto.
+  webResearch: {
+    jinaReader: process.env.JINA_READER === "on" ? "on" : "off",
+    searxngUrl: process.env.SEARXNG_URL ?? "http://127.0.0.1:8888",
+  },
   metrics: {
     enabled: process.env.METRICS_ENABLED !== "false",
     // Credits per 1M tokens; 0 (default) for free models.
