@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ConfigService } from "@nestjs/config";
 import { GOLDEN_CASES } from "../eval/golden";
+import { LlmAbortedError } from "../src/domain/llm-port";
 import { MockLlmAdapter } from "../src/infrastructure/llm/mock.adapter";
 import { InMemoryCache } from "../src/infrastructure/redis/cache.adapter";
 import { InMemoryEventStream } from "../src/infrastructure/events/memory-stream";
@@ -52,4 +53,12 @@ describe("agent eval harness (golden cases)", () => {
       expect(result.events.at(-1)?.type).toBe("done");
     });
   }
+
+  it("honours an abort signal before producing a deterministic response", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      new MockLlmAdapter().act({ model: "mock", messages: [], tools: [] }, controller.signal),
+    ).rejects.toBeInstanceOf(LlmAbortedError);
+  });
 });

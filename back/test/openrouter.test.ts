@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigService } from "@nestjs/config";
 import { isFreeModel, OpenRouterAdapter } from "../src/infrastructure/llm/openrouter.adapter";
+import { LlmAbortedError } from "../src/domain/llm-port";
 
 const config = {
   get: (key: string, fallback?: unknown) => {
@@ -117,6 +118,8 @@ describe("OpenRouter adapter", () => {
     });
     expect(result.text).toBe("ok");
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    // Every retry attempt is cancellable, not just the first one.
+    expect(fetchMock.mock.calls.every((call) => (call[1] as RequestInit).signal instanceof AbortSignal)).toBe(true);
   });
 
   it("rotates to the next free model after 3 failed attempts", async () => {
@@ -171,4 +174,55 @@ describe("OpenRouter adapter", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("does not issue any HTTP call when the signal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      new OpenRouterAdapter(config).act(
+        { model: "primary:free", messages: [], tools: [] },
+        controller.signal,
+      ),
+    ).rejects.toBeInstanceOf(LlmAbortedError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("passes the signal to every attempt and never retries an aborted request", async () => {
+    const controller = new AbortController();
+    const signals: AbortSignal[] = [];
+    const fetchMock = vi.fn(
+      async (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init.signal as AbortSignal;
+          signals.push(signal);
+          if (signal.aborted) {
+            reject(new Error("aborted"));
+            return;
+          }
+          signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const withFallback = {
+      get: (key: string, fallback?: unknown) => {
+        if (key === "openRouter.apiKey") return "test-key";
+        if (key === "openRouter.fallbackModels") return ["backup:free"];
+        return fallback;
+      },
+    } as unknown as ConfigService;
+
+    const pending = new OpenRouterAdapter(withFallback).act(
+      { model: "primary:free", messages: [], tools: [] },
+      controller.signal,
+    );
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1), { timeout: 500, interval: 5 });
+    controller.abort();
+
+    await expect(pending).rejects.toBeInstanceOf(LlmAbortedError);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // no retry and no model rotation
+    expect(signals[0]?.aborted).toBe(true);
+  });
 });

@@ -1,11 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type {
-  LlmMessage,
-  LlmPort,
-  LlmRequest,
-  LlmResponse,
-  LlmToolCall,
+import {
+  LlmAbortedError,
+  type LlmMessage,
+  type LlmPort,
+  type LlmRequest,
+  type LlmResponse,
+  type LlmToolCall,
 } from "../../domain/llm-port";
 
 interface OpenRouterResponse {
@@ -32,7 +33,26 @@ export const isFreeModel = (id: string): boolean =>
   id === "openrouter/free" || id.endsWith(":free");
 
 const sanitizeToolName = (name: string): string => name.replaceAll(".", "_");
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const throwIfAborted = (signal?: AbortSignal): void => {
+  if (signal?.aborted) throw new LlmAbortedError();
+};
+
+/** Backoff that also wakes up immediately when the run is cancelled. */
+const sleep = (ms: number, signal?: AbortSignal): Promise<void> => {
+  throwIfAborted(signal);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new LlmAbortedError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+};
 
 /** True for transient errors where retrying the model can yield a response. */
 const isRetryable = (status: number): boolean =>
@@ -50,7 +70,8 @@ export class OpenRouterAdapter implements LlmPort {
 
   constructor(private readonly config: ConfigService) {}
 
-  async act(request: LlmRequest): Promise<LlmResponse> {
+  async act(request: LlmRequest, signal?: AbortSignal): Promise<LlmResponse> {
+    throwIfAborted(signal);
     const apiKey = this.config.get<string | null>("openRouter.apiKey");
     if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
     const baseUrl = this.config.get<string>("openRouter.baseUrl") ?? "https://openrouter.ai/api/v1";
@@ -76,25 +97,30 @@ export class OpenRouterAdapter implements LlmPort {
 
     for (const model of models) {
       for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt++) {
+        throwIfAborted(signal);
         try {
-          const response = await fetch(`${baseUrl}/chat/completions`, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              "Content-Type": "application/json",
-              "HTTP-Referer": "https://github.com/xenoxf/junxef",
-              "X-Title": "junxef",
+          const response = await this.fetchCompletion(
+            `${baseUrl}/chat/completions`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://github.com/xenoxf/junxef",
+                "X-Title": "junxef",
+              },
+              body: JSON.stringify({
+                model,
+                messages: request.messages,
+                tools,
+                tool_choice: "auto",
+                temperature: request.temperature ?? 0.7,
+                max_tokens: request.maxTokens,
+              }),
             },
-            body: JSON.stringify({
-              model,
-              messages: request.messages,
-              tools,
-              tool_choice: "auto",
-              temperature: request.temperature ?? 0.7,
-              max_tokens: request.maxTokens,
-            }),
-            signal: AbortSignal.timeout(90_000),
-          });
+            signal,
+          );
+          throwIfAborted(signal);
 
           if (!response.ok) {
             const detail = await response.text();
@@ -104,13 +130,14 @@ export class OpenRouterAdapter implements LlmPort {
               throw new OpenRouterAuthError(problem);
             }
             if (isRetryable(response.status) && attempt < MAX_ATTEMPTS_PER_MODEL) {
-              await sleep(200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 120));
+              await sleep(200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 120), signal);
               continue;
             }
             break; // try the next model
           }
 
           const data = (await response.json()) as OpenRouterResponse;
+          throwIfAborted(signal);
           const message = data.choices?.[0]?.message;
           if (!message) {
             problems.push(`${model}: respuesta sin mensaje`);
@@ -165,12 +192,17 @@ export class OpenRouterAdapter implements LlmPort {
             },
           };
         } catch (error) {
+          // Cancellation is terminal: no per-model retries and no fallback
+          // rotation, otherwise a cancelled run would keep burning HTTP calls.
+          if (signal?.aborted || error instanceof LlmAbortedError) {
+            throw new LlmAbortedError();
+          }
           if (error instanceof OpenRouterAuthError) throw error;
           const problem = error instanceof Error ? error.message : String(error);
           problems.push(problem);
           if (problem.includes("OPENROUTER_API_KEY")) throw error;
           if (attempt < MAX_ATTEMPTS_PER_MODEL) {
-            await sleep(200 * 2 ** (attempt - 1));
+            await sleep(200 * 2 ** (attempt - 1), signal);
             continue;
           }
         }
@@ -178,5 +210,22 @@ export class OpenRouterAdapter implements LlmPort {
     }
 
     throw new Error(problems.at(-1) ?? "Sin respuesta del modelo");
+  }
+
+  /**
+   * Every attempt receives an AbortSignal linked to the caller's signal plus
+   * the original 90s per-request timeout. The link is removed on settlement so
+   * a long retry loop cannot leak listeners.
+   */
+  private fetchCompletion(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+    throwIfAborted(signal);
+    const controller = new AbortController();
+    const forwardAbort = (): void => controller.abort(signal?.reason);
+    signal?.addEventListener("abort", forwardAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(new Error("LLM_REQUEST_TIMEOUT")), 90_000);
+    return fetch(url, { ...init, signal: controller.signal }).finally(() => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", forwardAbort);
+    });
   }
 }

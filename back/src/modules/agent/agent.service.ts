@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
+import { ConflictException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { RealtimeEvent } from "@junxef/shared";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
@@ -11,6 +11,11 @@ export type Conversation = ConversationRecord;
 
 @Injectable()
 export class AgentService {
+  /** Local controllers let cancel() interrupt an LLM call that is in flight. */
+  private readonly controllers = new Map<string, AbortController>();
+  /** At most one active run per conversation, keyed by conversation id. */
+  private readonly activeRuns = new Map<string, string>();
+
   constructor(
     @Inject(CACHE_PORT) private readonly cache: CachePort,
     private readonly runtime: WorldRuntime,
@@ -97,19 +102,42 @@ export class AgentService {
     userId: string,
     imageDataUrl?: string,
   ): Promise<{ runId: string; streamToken: string }> {
+    const active = this.activeRuns.get(conversationId);
+    if (active) {
+      throw new ConflictException(
+        `Ya hay un run en curso para la conversación ${conversationId} (${active}). Cancélalo o espera a que termine.`,
+      );
+    }
     const runId = `run_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
     const streamToken = randomBytes(24).toString("hex");
-    await this.cache.set(`run-owner:${runId}`, userId, 3600);
-    await this.cache.set(
-      `stream-token:${streamToken}`,
-      JSON.stringify({ runId, userId, conversationId, expiresAt: Date.now() + 600_000 }),
-      600,
-    );
-    void this.run(conversationId, goal, imageDataUrl, runId).catch((cause) => {
-      // Runs are fire-and-forget: log the failure instead of swallowing it.
-      console.error("[junxef] run fallido", runId, cause);
-    });
+    const controller = new AbortController();
+    // Claim the slot synchronously: two requests arriving in the same tick
+    // must not both see the conversation as free.
+    this.activeRuns.set(conversationId, runId);
+    this.controllers.set(runId, controller);
+    try {
+      await this.cache.set(`run-owner:${runId}`, userId, 3600);
+      await this.cache.set(
+        `stream-token:${streamToken}`,
+        JSON.stringify({ runId, userId, conversationId, expiresAt: Date.now() + 600_000 }),
+        600,
+      );
+    } catch (cause) {
+      this.releaseRun(conversationId, runId);
+      throw cause;
+    }
+    void this.run(conversationId, goal, imageDataUrl, runId, controller.signal)
+      .catch((cause) => {
+        // Runs are fire-and-forget: log the failure instead of swallowing it.
+        console.error("[junxef] run fallido", runId, cause);
+      })
+      .finally(() => this.releaseRun(conversationId, runId));
     return { runId, streamToken };
+  }
+
+  private releaseRun(conversationId: string, runId: string): void {
+    if (this.activeRuns.get(conversationId) === runId) this.activeRuns.delete(conversationId);
+    this.controllers.delete(runId);
   }
 
   async validateStreamToken(token: string): Promise<{ runId: string; userId: string } | null> {
@@ -129,6 +157,7 @@ export class AgentService {
     goal: string,
     imageDataUrl?: string,
     runId?: string,
+    signal?: AbortSignal,
   ): Promise<RunResult> {
     const conversation = await this.get(conversationId);
     const history = await this.loadHistory(conversationId);
@@ -139,6 +168,7 @@ export class AgentService {
       goal,
       imageDataUrl,
       runId,
+      signal,
       history,
     });
     const updated: Conversation = {
@@ -238,6 +268,9 @@ export class AgentService {
   async cancel(runId: string, userId: string): Promise<boolean> {
     const owner = await this.cache.get(`run-owner:${runId}`);
     if (owner !== userId) return false;
+    // Interrupt the in-flight fetch/generation now; the cache flag remains as
+    // a fallback for other processes and for the runner's step boundary.
+    this.controllers.get(runId)?.abort();
     await this.cache.set(`run-cancel:${runId}`, "1", 3600);
     return true;
   }

@@ -9,7 +9,14 @@ import {
   type World,
   type WorldDelta,
 } from "@junxef/shared";
-import { LLM_PORT, type LlmMessage, type LlmPort } from "../../domain/llm-port";
+import {
+  LLM_PORT,
+  LlmAbortedError,
+  type LlmMessage,
+  type LlmPort,
+  type LlmRequest,
+  type LlmResponse,
+} from "../../domain/llm-port";
 import { CACHE_PORT, STREAM_PORT, type CachePort, type EventStreamPort } from "../../domain/ports";
 import { WorldRuntime } from "../world/world-runtime";
 import { SnapshotCoordinator } from "../world/snapshot-coordinator";
@@ -53,13 +60,34 @@ interface PlanRecord {
   updatedAt?: string;
 }
 
+/** Keep the shape and the useful fields of a tool result, but bound its size. */
+function compactToolValue(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") {
+    return value.length > 240 ? `${value.slice(0, 240)}… (${value.length} chars)` : value;
+  }
+  if (Array.isArray(value)) {
+    const kept = value.slice(0, 10).map((item) => compactToolValue(item, depth + 1));
+    return value.length > 10 ? [...kept, `…+${value.length - 10}`] : kept;
+  }
+  if (value && typeof value === "object") {
+    if (depth >= 4) return "[objeto profundo]";
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, compactToolValue(item, depth + 1)]),
+    );
+  }
+  return value;
+}
+
 /**
  * Compact old context without destroying the assistant/tool pairing that
  * providers require. Tool payloads are the biggest token sink, so they are
- * reduced to their status and a short preview instead of being cut mid-JSON.
+ * reduced to their status plus a bounded preview instead of being cut mid-JSON.
+ * The preview keeps `data` (ids, plans, narration timings) because later phases
+ * still need those references; only oversized arrays/strings are trimmed.
  */
 export function compactMessages(messages: LlmMessage[]): LlmMessage[] {
-  if (messages.length <= KEEP_RECENT_MESSAGES + 2) return messages;
+  // Off-by-two: 13 or 14 messages already exceed the 12-message recent window.
+  if (messages.length <= KEEP_RECENT_MESSAGES) return messages;
   const cutoff = messages.length - KEEP_RECENT_MESSAGES;
   return messages.map((message, index) => {
     if (index >= cutoff) return message;
@@ -68,14 +96,28 @@ export function compactMessages(messages: LlmMessage[]): LlmMessage[] {
     if (message.role === "tool") {
       try {
         const parsed = JSON.parse(message.content) as Record<string, unknown>;
-        const compacted = {
+        const compacted: Record<string, unknown> = {
           callId: parsed.callId,
           ok: parsed.ok,
           ...(parsed.error ? { error: parsed.error } : {}),
           ...(parsed.control ? { control: parsed.control } : {}),
+          ...(parsed.data !== undefined ? { data: compactToolValue(parsed.data) } : {}),
           compacted: true,
         };
-        return { ...message, content: JSON.stringify(compacted) };
+        let content = JSON.stringify(compacted);
+        if (content.length > MAX_OLD_MESSAGE_CHARS && parsed.data !== undefined) {
+          // Last resort: keep the result's keys so a later phase still knows
+          // what this call returned even when the preview does not fit.
+          content = JSON.stringify({
+            callId: parsed.callId,
+            ok: parsed.ok,
+            ...(parsed.error ? { error: parsed.error } : {}),
+            ...(parsed.control ? { control: parsed.control } : {}),
+            ...(parsed.data && typeof parsed.data === "object" ? { dataKeys: Object.keys(parsed.data) } : {}),
+            compacted: true,
+          });
+        }
+        return { ...message, content };
       } catch {
         return {
           ...message,
@@ -197,6 +239,8 @@ export interface RunInput {
   goal: string;
   imageDataUrl?: string;
   runId?: string;
+  /** Cancellation signal owned by AgentService; also forwarded to the LLM. */
+  signal?: AbortSignal;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
 }
 
@@ -251,18 +295,29 @@ export class AgentRunner {
     let summary: string | undefined;
     let screenshots = 0;
     let emptyTurns = 0;
-    let turnsInPhase = 0;
+    // Only turns that actually called tools consume a phase's budget. Text-only
+    // turns are handled by `emptyTurns` and must not shorten a later phase.
+    let toolTurnsInPhase = 0;
     let stepLimitReached = false;
+    const signal = input.signal;
 
     const events: RealtimeEvent[] = [];
-    const emit = (event: RealtimeEvent): void => {
+    // Serial queue: Redis ordering is only guaranteed when one append settles
+    // before the next one is issued. Every emit awaits its own append, and
+    // `done` is emitted last, after the whole chain has resolved.
+    let appendChain: Promise<void> = Promise.resolve();
+    const emit = async (event: RealtimeEvent): Promise<void> => {
       events.push(event);
-      void this.stream
-        .append(input.conversationId ?? input.sessionId, event)
+      appendChain = appendChain
+        .then(() => this.stream.append(input.conversationId ?? input.sessionId, event))
+        .then(() => undefined)
         .catch((cause) => console.error("[junxef] no se pudo publicar evento", event.type, cause));
+      await appendChain;
     };
+    const stopped = async (): Promise<boolean> =>
+      Boolean(signal?.aborted) || (await this.isCancelled(runId));
 
-    emit({
+    await emit({
       type: "run.started",
       runId,
       conversationId: input.conversationId,
@@ -287,7 +342,7 @@ export class AgentRunner {
 
     for (let step = 0; step < MAX_STEPS && !done; step++) {
       steps++;
-      if (await this.isCancelled(runId)) {
+      if (await stopped()) {
         cancelled = true;
         break;
       }
@@ -301,18 +356,27 @@ export class AgentRunner {
 
       let response;
       try {
-        response = await this.llm.act({
-          model: this.config.get<string>(modelKeyFor(phase)) ?? "openrouter/free",
-          messages: requestMessages,
-          tools: this.tools.definitionsForMode(phase),
-          temperature: phase === "reviewing" || phase === "planning" ? 0.4 : 0.6,
-          maxTokens: 1200,
-        });
+        response = await this.callLlm(
+          {
+            model: this.config.get<string>(modelKeyFor(phase)) ?? "openrouter/free",
+            messages: requestMessages,
+            tools: this.tools.definitionsForMode(phase),
+            temperature: phase === "reviewing" || phase === "planning" ? 0.4 : 0.6,
+            maxTokens: 1200,
+          },
+          signal,
+        );
       } catch (error) {
+        // An abort (local signal or a cancel flag written by another process)
+        // is a cancellation, never an LLM failure to be retried by the client.
+        if (await stopped()) {
+          cancelled = true;
+          break;
+        }
         const message = error instanceof Error ? error.message : String(error);
         logRunError(runId, message);
         failed = true;
-        emit({ type: "error", runId, code: "LLM_FAILED", message, retryable: true });
+        await emit({ type: "error", runId, code: "LLM_FAILED", message, retryable: true });
         break;
       }
 
@@ -323,7 +387,7 @@ export class AgentRunner {
       }
 
       loopMessages.push(response.rawAssistantMessage);
-      if (response.text) emit({ type: "text", runId, delta: response.text });
+      if (response.text) await emit({ type: "text", runId, delta: response.text });
 
       if (response.toolCalls.length === 0) {
         emptyTurns++;
@@ -333,7 +397,7 @@ export class AgentRunner {
         if (shouldAdvance) {
           const next: AgentMode | "done" = NEXT_PHASE[phase];
           emptyTurns = 0;
-          turnsInPhase = 0;
+          toolTurnsInPhase = 0;
           if (next === "done") done = true;
           else phase = next;
         } else {
@@ -349,6 +413,10 @@ export class AgentRunner {
       let transition: AgentMode | "done" | null = null;
 
       for (const call of response.toolCalls) {
+        if (cancelled || (await stopped())) {
+          cancelled = true;
+          break;
+        }
         // Only tool names are kept for metrics; args and results stay out.
         toolCalls++;
         toolsUsed.add(call.name);
@@ -388,9 +456,20 @@ export class AgentRunner {
         if (result.control?.kind === "branch") {
           currentWorldId = String(result.control.value);
           currentWorld = await this.runtime.require(currentWorldId);
+          // `buildDelta` reads ctx.worldId and ctx.world.revision: both must
+          // follow the branch, otherwise ops from this call are committed to
+          // the source world (and at the source revision).
+          ctx.worldId = currentWorldId;
+          ctx.world = currentWorld;
         }
         if (result.control?.kind === "rewind") {
           currentWorld = await this.runtime.rewind(currentWorldId, Number(result.control.value));
+          ctx.world = currentWorld;
+        }
+        if (!result.ok && ctx.ops.length > 0) {
+          // A tool can throw after queueing ops. Nothing was committed, so the
+          // failed call must not leave partial state for the next attempt.
+          ctx.ops = [];
         }
 
         if (ctx.ops.length > 0 && result.ok) {
@@ -409,14 +488,17 @@ export class AgentRunner {
                 ...(commit.warnings?.length ? { warnings: commit.warnings } : {}),
               },
             };
-            emit({ ...commit.delta, runId });
+            await emit({ ...commit.delta, runId });
             for (const op of commit.delta.ops) {
               if (op.op === "narrate.add") {
-                emit({ type: "narration", runId, segment: op.segment });
+                await emit({ type: "narration", runId, segment: op.segment });
                 void this.narration.synthesize(runId, currentWorldId, op.segment);
               }
             }
           } else {
+            // Definitive rejection: commit() has already dropped ctx.ops, but
+            // be defensive so no partial op can leak into a later retry.
+            ctx.ops = [];
             result = {
               callId: call.id,
               ok: false,
@@ -435,7 +517,7 @@ export class AgentRunner {
           name: call.name.replaceAll(".", "_"),
           content: JSON.stringify(result),
         });
-        emit({
+        await emit({
           type: "step",
           runId,
           index: step,
@@ -446,8 +528,13 @@ export class AgentRunner {
           revision: currentWorld.revision,
         });
 
+        if (await stopped()) {
+          cancelled = true;
+          break;
+        }
+
         if (result.control?.kind === "snapshot") {
-          await this.attachSnapshot(input, runId, currentWorldId, currentWorld, loopMessages);
+          await this.attachSnapshot(runId, currentWorldId, currentWorld, loopMessages, emit);
           break;
         }
 
@@ -471,6 +558,8 @@ export class AgentRunner {
         }
       }
 
+      if (cancelled) break;
+
       // Some providers reject an assistant tool_calls message unless every call
       // has a matching tool response. When a phase ends early, answer the rest.
       const answered = new Set(
@@ -493,7 +582,7 @@ export class AgentRunner {
       }
 
       if (transition) {
-        turnsInPhase = 0;
+        toolTurnsInPhase = 0;
         if (transition === "done" || (phase === "reviewing" && transition === NEXT_PHASE.reviewing)) {
           done = true;
         } else {
@@ -502,18 +591,22 @@ export class AgentRunner {
         continue;
       }
 
-      turnsInPhase++;
-      if (turnsInPhase >= PHASE_BUDGET[phase]) {
-        const next: AgentMode | "done" = NEXT_PHASE[phase];
-        turnsInPhase = 0;
-        if (next === "done") done = true;
-        else phase = next;
+      // Reached only when the response contained tool calls: text-only turns
+      // were handled above and never spend a phase's tool-call budget.
+      if (response.toolCalls.length > 0) {
+        toolTurnsInPhase++;
+        if (toolTurnsInPhase >= PHASE_BUDGET[phase]) {
+          const next: AgentMode | "done" = NEXT_PHASE[phase];
+          toolTurnsInPhase = 0;
+          if (next === "done") done = true;
+          else phase = next;
+        }
       }
     }
 
     if (!done && !failed && !cancelled) {
       stepLimitReached = true;
-      emit({
+      await emit({
         type: "text",
         runId,
         delta: "He alcanzado el límite de trabajo del agente; la escena queda disponible para seguir refinándola.",
@@ -521,12 +614,13 @@ export class AgentRunner {
     }
 
     if (cancelled) {
-      emit({ type: "error", runId, code: "RUN_CANCELLED", message: "Run cancelado", retryable: false });
+      await emit({ type: "error", runId, code: "RUN_CANCELLED", message: "Run cancelado", retryable: false });
     } else if (!failed) {
       // `done` is the terminal event for every non-error path, including when
       // the global step limit was hit. The warning above is informational: the
       // client must never keep waiting for a result after receiving it.
-      emit({ type: "done", runId, revision: currentWorld.revision });
+      // All previous appends were awaited, so no event can overtake this one.
+      await emit({ type: "done", runId, revision: currentWorld.revision });
     }
     if (stepLimitReached) {
       logRunError(runId, "límite de pasos alcanzado");
@@ -565,6 +659,27 @@ export class AgentRunner {
     };
   }
 
+  /**
+   * Forward cancellation to the provider and never wait longer than the abort
+   * itself, even if an adapter ignores its signal. The listener is always
+   * removed so a finished run cannot keep its controller alive.
+   */
+  private async callLlm(request: LlmRequest, signal?: AbortSignal): Promise<LlmResponse> {
+    if (!signal) return this.llm.act(request);
+    if (signal.aborted) throw new LlmAbortedError();
+    let onAbort!: () => void;
+    const aborted = new Promise<never>((_resolve, reject) => {
+      onAbort = () => reject(new LlmAbortedError());
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    aborted.catch(() => undefined); // no unhandled rejection if the LLM wins
+    try {
+      return await Promise.race([this.llm.act(request, signal), aborted]);
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  }
+
   private async commit(ctx: ToolContext, worldId: string): Promise<CommitResult> {
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
@@ -578,6 +693,14 @@ export class AgentRunner {
           await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
           continue;
         }
+        // Definitive failure. Drop partial ops so the next attempt of this
+        // tool call cannot re-create entities that were already applied.
+        ctx.ops = [];
+        try {
+          ctx.world = await this.runtime.require(worldId);
+        } catch {
+          // Keep the previous snapshot: the run is about to report failure.
+        }
         return {
           ok: false,
           error: error instanceof Error ? error.message : String(error),
@@ -588,11 +711,11 @@ export class AgentRunner {
   }
 
   private async attachSnapshot(
-    input: RunInput,
     runId: string,
     worldId: string,
     world: World,
     messages: LlmMessage[],
+    emit: (event: RealtimeEvent) => Promise<void>,
   ): Promise<void> {
     if (!this.snapshots) {
       messages.push({
@@ -601,14 +724,14 @@ export class AgentRunner {
       });
       return;
     }
-    this.stream
-      .append(input.conversationId ?? input.sessionId, {
-        type: "snapshot.request",
-        runId,
-        worldId,
-        revision: world.revision,
-      })
-      .catch((cause) => console.error("[junxef] no se pudo pedir la captura", cause));
+    // Go through the same serial queue as step/done so a slow append cannot
+    // reorder the snapshot request relative to the rest of the run.
+    await emit({
+      type: "snapshot.request",
+      runId,
+      worldId,
+      revision: world.revision,
+    }).catch((cause) => console.error("[junxef] no se pudo pedir la captura", cause));
     const snapshot = await this.snapshots.waitFor(runId, worldId, world.revision, SNAPSHOT_TIMEOUT_MS);
     if (!snapshot) {
       messages.push({

@@ -41,7 +41,21 @@ export interface LlmResponse {
   usage?: { promptTokens: number; completionTokens: number };
 }
 
+/**
+ * Raised when a generation is interrupted through its AbortSignal.
+ * Adapters must not retry an aborted request: the caller has already decided
+ * to stop the run, so burning more tokens/models is both slow and expensive.
+ */
+export class LlmAbortedError extends Error {
+  readonly name = "LlmAbortedError";
+
+  constructor(message = "Generación cancelada") {
+    super(message);
+  }
+}
+
 export interface LlmPort {
   readonly kind: "openrouter" | "mock";
-  act(request: LlmRequest): Promise<LlmResponse>;
+  /** `signal` is optional so existing single-argument adapters keep working. */
+  act(request: LlmRequest, signal?: AbortSignal): Promise<LlmResponse>;
 }

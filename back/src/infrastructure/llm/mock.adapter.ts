@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { AgentMode } from "@junxef/shared";
-import type { LlmMessage, LlmPort, LlmRequest, LlmResponse } from "../../domain/llm-port";
+import { LlmAbortedError, type LlmMessage, type LlmPort, type LlmRequest, type LlmResponse } from "../../domain/llm-port";
 
 type ToolCall = NonNullable<LlmResponse["toolCalls"]>[number];
 
@@ -15,7 +15,13 @@ type ToolCall = NonNullable<LlmResponse["toolCalls"]>[number];
 export class MockLlmAdapter implements LlmPort {
   readonly kind = "mock" as const;
 
-  async act(request: LlmRequest): Promise<LlmResponse> {
+  async act(request: LlmRequest, signal?: AbortSignal): Promise<LlmResponse> {
+    if (signal?.aborted) throw new LlmAbortedError();
+    // Yield once so a cancel arriving while the call is in flight is observed
+    // before any deterministic work is returned.
+    await Promise.resolve();
+    if (signal?.aborted) throw new LlmAbortedError();
+
     const names = new Set(
       request.tools
         .map((tool) => (tool as { function?: { name?: string } }).function?.name)
@@ -133,6 +139,7 @@ export class MockLlmAdapter implements LlmPort {
       function: { name: call.name, arguments: JSON.stringify(call.args) },
     }));
     const rawAssistantMessage: LlmMessage = { role: "assistant", content: "", tool_calls };
+    if (signal?.aborted) throw new LlmAbortedError();
     return { toolCalls, rawAssistantMessage };
   }
 }
