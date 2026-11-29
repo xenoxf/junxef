@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TRANSFORM, type Entity } from "@junxef/shared";
-import { safeAssetUrl, sanitizeEntity, sanitizeSvgMarkup } from "../src/modules/security/svg-sanitizer";
+import {
+  MAX_ENTITY_DEPTH,
+  MAX_ENTITY_NODES,
+  safeAssetUrl,
+  sanitizeEntity,
+  sanitizeSvgMarkup,
+} from "../src/modules/security/svg-sanitizer";
 
 const base: Entity = {
   id: "e1",
@@ -39,5 +45,74 @@ describe("SVG sandbox", () => {
     if (clean.geometry?.type === "svg") {
       expect(clean.geometry.markup).not.toContain("script");
     }
+  });
+
+  it("sanitizes parts recursively, including nested SVG markup and image URLs", () => {
+    const entity: Entity = {
+      ...base,
+      parts: {
+        child: {
+          ...base,
+          id: "child",
+          geometry: {
+            type: "svg",
+            markup: '<svg onload="alert(1)"><rect onclick="evil()" fill="red"/></svg>',
+          },
+          parts: {
+            grandchild: {
+              ...base,
+              id: "grandchild",
+              geometry: { type: "image", url: "javascript:alert(2)" },
+            },
+          },
+        },
+      },
+    };
+
+    const clean = sanitizeEntity(entity);
+    const serialized = JSON.stringify(clean);
+    expect(serialized).not.toContain("onload");
+    expect(serialized).not.toContain("onclick");
+    expect(serialized).not.toContain("javascript:");
+    expect(clean.parts?.child?.geometry?.type).toBe("svg");
+    if (clean.parts?.child?.geometry?.type === "svg") {
+      expect(clean.parts.child.geometry.markup).toContain("<rect");
+    }
+    if (clean.parts?.child?.parts?.grandchild?.geometry?.type === "image") {
+      expect(clean.parts.child.parts.grandchild.geometry.url).toBe("");
+    } else {
+      throw new Error("grandchild image geometry was lost");
+    }
+    // The caller's entity is untouched: sanitization never mutates its input.
+    expect(JSON.stringify(entity)).toContain("onload");
+  });
+
+  it("bounds the depth and number of sanitized parts to avoid DoS", () => {
+    const root: Entity = { ...base, id: "n0" };
+    let cursor = root;
+    for (let i = 1; i <= MAX_ENTITY_DEPTH + 3; i++) {
+      const child: Entity = { ...base, id: `n${i}` };
+      cursor.parts = { child };
+      cursor = child;
+    }
+
+    let node = sanitizeEntity(root);
+    for (let i = 1; i < MAX_ENTITY_DEPTH; i++) {
+      expect(node.parts?.child).toBeDefined();
+      node = node.parts!.child!;
+    }
+    expect(node.parts?.child).toBeDefined();
+    expect(node.parts!.child!.parts).toBeUndefined();
+
+    const wide: Entity = {
+      ...base,
+      parts: Object.fromEntries(
+        Array.from({ length: MAX_ENTITY_NODES + 20 }, (_, index) => [
+          `p${index}`,
+          { ...base, id: `p${index}` },
+        ]),
+      ),
+    };
+    expect(Object.keys(sanitizeEntity(wide).parts ?? {})).toHaveLength(MAX_ENTITY_NODES - 1);
   });
 });

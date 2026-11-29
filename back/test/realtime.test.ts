@@ -24,6 +24,11 @@ function memoryCache(initial: Record<string, string> = {}): CachePort & { store:
     set: vi.fn(async (key: string, value: string, _ttl?: number) => {
       store.set(key, value);
     }),
+    compareAndSet: vi.fn(async (key: string, expected: string | null, value: string) => {
+      if ((store.get(key) ?? null) !== expected) return false;
+      store.set(key, value);
+      return true;
+    }),
     del: vi.fn(async (key: string) => {
       store.delete(key);
     }),
