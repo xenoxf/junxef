@@ -6,6 +6,7 @@ import { WsAdapter } from "@nestjs/platform-ws";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
+import { isTrustProxyEnabled } from "./modules/security/rate-limit.guard";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -33,8 +34,9 @@ async function bootstrap(): Promise<void> {
     }),
   );
   app.use(cookieParser());
-  // Trust only the first proxy hop so req.ip is the real client behind nginx.
-  app.getHttpAdapter().getInstance().set("trust proxy", 1);
+  // El backend se expone directamente en :3001: por defecto no se confía en
+  // X-Forwarded-For. Solo detrás de nginx se activa TRUST_PROXY=1 (un hop).
+  app.getHttpAdapter().getInstance().set("trust proxy", isTrustProxyEnabled() ? 1 : false);
   app.useWebSocketAdapter(new WsAdapter(app));
   app.setGlobalPrefix(config.get<string>("apiPrefix") ?? "/api/v1");
   app.enableCors({

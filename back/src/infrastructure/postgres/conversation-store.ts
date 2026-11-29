@@ -153,6 +153,29 @@ export class ConversationStore implements OnModuleInit {
     return rows.map(toRecord);
   }
 
+  /**
+   * Transfiere en SQL todas las conversaciones de un invitado a su cuenta.
+   * `session_id` pasa a ser el id estable del usuario para que el índice
+   * `session-world:*` migrado siga apuntando a la misma identidad.
+   * Devuelve las filas migradas para que la capa de caché pueda replicar el
+   * cambio; con el adaptador en memoria no hace nada.
+   */
+  async claimOwner(
+    guestId: string,
+    userId: string,
+  ): Promise<Array<{ id: string; sessionId: string; worldId: string }>> {
+    if (!this.ready || !guestId || !userId || guestId === userId) return [];
+    const rows = await this.db.query<Pick<ConversationRow, "id" | "session_id" | "world_id">>(
+      "SELECT id, session_id, world_id FROM conversations WHERE user_id = $1",
+      [guestId],
+    );
+    await this.db.query(
+      "UPDATE conversations SET user_id = $1, session_id = $2 WHERE user_id = $3",
+      [userId, userId, guestId],
+    );
+    return rows.map((row) => ({ id: row.id, sessionId: row.session_id, worldId: row.world_id }));
+  }
+
   async setTitle(id: string, userId: string, title: string): Promise<boolean> {
     if (!this.ready) return false;
     await this.db.query(

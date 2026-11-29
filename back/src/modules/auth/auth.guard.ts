@@ -15,6 +15,7 @@ export interface AuthenticatedRequest extends Request {
   authUser?: { id: string; email: string; name?: string };
   /** User id or guest id. Use this for ownership checks. */
   authOwnerId?: string;
+  /** User session id, or the guest id for anonymous sessions (never undefined). */
   authSessionId?: string;
 }
 
@@ -49,6 +50,9 @@ export class AuthGuard implements CanActivate {
     const guestId = request.cookies?.[GUEST_COOKIE];
     if (guestId && (await this.auth.validateGuest(guestId))) {
       request.authOwnerId = guestId;
+      // Sin esto todas las claves por sesión (session-world:*, plan:*,
+      // memory:*) compartían el literal "undefined" entre invitados.
+      request.authSessionId = guestId;
       return true;
     }
 
