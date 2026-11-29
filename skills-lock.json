@@ -1,0 +1,222 @@
+{
+  "version": 2,
+  "skills": {
+    "backend-api-design": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/backend/universal/api-design/SKILL.md",
+      "computedHash": "bcaeb2aae17641ce4d0afe51af461dd4c1f49068b134c467dc10ab29c566f381"
+    },
+    "backend-architecture": {
+      "source": "we-are-singular/skills",
+      "commit": "d397f7cc0c91b95117baf3d677ff31d2647be506",
+      "sourceType": "github",
+      "skillPath": "skills/backend-architecture/SKILL.md",
+      "computedHash": "f1539359b3cb0d77cddc108a0f819cca1b077d3b4b66c25f6ef2e58c54747f19"
+    },
+    "backend-auth-patterns": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/backend/universal/auth-patterns/SKILL.md",
+      "computedHash": "2b969249cf7e4a63c97cf2fa052370afae23e09f3f5377d2a2a5081e89d8b91d"
+    },
+    "backend-background-jobs": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/backend/universal/background-jobs/SKILL.md",
+      "computedHash": "17e3d61369d31f25ce8390619ce9c1a962e91f1515e1ef09e922f052fd1272bb"
+    },
+    "backend-caching": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/backend/universal/caching/SKILL.md",
+      "computedHash": "8cc3e245646c37482b024ba02158067d53b5adfb8db5e1b0889ab043533bac76"
+    },
+    "backend-database-patterns": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/backend/universal/database-patterns/SKILL.md",
+      "computedHash": "ddc7cca9b53777dc76075f5409482823a2c4100e5cf63001ccb5c311b331d82f"
+    },
+    "cicd-pipeline": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/devops/cicd-pipeline/SKILL.md",
+      "computedHash": "3e719f025ee0573924736bc8f2b5744575c3a4f4cd7322f5469a2887fd9ca69a"
+    },
+    "code-review": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/dev-loop/code-review/SKILL.md",
+      "computedHash": "8dc7979ef825c30592bf08466c1072c8e72504f8aef3c4d5cbf65a949adadb7a"
+    },
+    "create-tech-spec": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/planning/create-tech-spec/SKILL.md",
+      "computedHash": "6b11175c4d0ee4b71d8933532f688d4e7a81cede0a4a4a19c76011d613e6d6ec"
+    },
+    "dev-loop-pr-writer": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/dev-loop/pr-writer/SKILL.md",
+      "computedHash": "1d1202076280e9f6a770111dc276c283e2d652724d96b435ce94dc969a182247"
+    },
+    "docker-patterns": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/devops/docker-patterns/SKILL.md",
+      "computedHash": "1733963785e63e1150848cc3fcd26b24e9b167b2a70a56f3060688d4466c3be9"
+    },
+    "frontend-data-fetching": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/frontend/universal/data-fetching/SKILL.md",
+      "computedHash": "50dd323f8574763f3a8dbf146b061233ab92820aa7ad3811db2afe7637a3b9b0"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c"
+    },
+    "frontend-design-system": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/frontend/universal/design-system/SKILL.md",
+      "computedHash": "cde3fcb6487b1e4f41d661de28e709037298e3db34c48b0bdad94d48c68c30ec"
+    },
+    "frontend-security": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/frontend/universal/security/SKILL.md",
+      "computedHash": "4863a89cc734d168d4bd146177cdbf440f6682691d66025809336dc0c194fdd2"
+    },
+    "frontend-state-management": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/frontend/universal/state-management/SKILL.md",
+      "computedHash": "fe2251a2375a2d5d4abd5bdd04ce39729343bf4367e4c9e21abc465f107b6c38"
+    },
+    "github-actions": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/devops/github-actions/SKILL.md",
+      "computedHash": "6b504f3c930db146e78a4914c64d56d6bbe867368add5211f95ea05bef33aa75"
+    },
+    "hexagonal-typescript": {
+      "source": "Remy349/skills",
+      "commit": "5d9eae132afea72518ba0f1f41919f9e37964362",
+      "sourceType": "github",
+      "skillPath": "skills/hexagonal-typescript/SKILL.md",
+      "computedHash": "2c3bf2615b97af940a7a86a30d20de225cf8575d928d6a367744d7a86cd6c72b"
+    },
+    "master-orchestrator": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/core/master-orchestrator/SKILL.md",
+      "computedHash": "34d28b8790705671266bd9a0b441ab9fd153c4061a4635f8885e11b0987b7ef6"
+    },
+    "mastering-typescript": {
+      "source": "SpillwaveSolutions/mastering-typescript-skill",
+      "commit": "2f74a00f731f2ea4d48f45d852067a7be8efd0d1",
+      "sourceType": "github",
+      "skillPath": "mastering-typescript/SKILL.md",
+      "computedHash": "939e526724fece5bcef7654e7b967e01fc10e982aafedd7813e4027372f5c330"
+    },
+    "nestjs-best-practices": {
+      "source": "xirothedev/skills",
+      "commit": "e69e31fa37caa22b7bf0ca5f90ea99844709c5a8",
+      "sourceType": "github",
+      "skillPath": "skills/nestjs-best-practices/SKILL.md",
+      "computedHash": "4d0ada47ab78b5308689c1e662afc01ff3346348ef8dd621521d819d05c5480c"
+    },
+    "pixijs": {
+      "source": "pixijs/pixijs-skills",
+      "commit": "93784384269b1d8677fb2ae166c81d750cba4281",
+      "sourceType": "github",
+      "skillPath": "skills/pixijs/SKILL.md",
+      "computedHash": "07c27f721df5b1ddf896548054022ded991da53d4e796b9c8c73c2221e6ac11e"
+    },
+    "project-init": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/core/project-init/SKILL.md",
+      "computedHash": "6a841d15f7d2a516d76bd5dd688e75ef941452a5e66368eaf633d2feb99cf14c"
+    },
+    "quality-e2e-testing": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/quality/quality-e2e-testing/SKILL.md",
+      "computedHash": "37361e3e0ad696cb909cff25c94bdd320071abe28aa9c7658ba29ca544b4c142"
+    },
+    "quality-integration-testing": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/quality/integration-testing/SKILL.md",
+      "computedHash": "03bc0e57509adff891d44789540aa93297c1221c70ef13e046af1138693943c8"
+    },
+    "security-api-security": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/security/api-security/SKILL.md",
+      "computedHash": "23cb0e89cbced898ee31f7d0b52e85e21220617ba587b172a82fbd7216873291"
+    },
+    "security-secrets-management": {
+      "source": "j4flmao/agent-skills",
+      "commit": "bee4cfce58544ee4cb602cd12a4be61ee8956886",
+      "sourceType": "github",
+      "skillPath": "skills/security/secrets-management/SKILL.md",
+      "computedHash": "8564a35b80d19fb8e34a1bc8b0ce609f7c432b92113100e3b718d8648c6bca94"
+    },
+    "skill-creator": {
+      "source": "anthropics/skills",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "sourceType": "github",
+      "skillPath": "skills/skill-creator/SKILL.md",
+      "computedHash": "2d7f889e6ae93c6c27d699856942c336b5b8644537496987d5571043d059b1dc"
+    },
+    "sql-database-assistant": {
+      "source": "alirezarezvani/claude-skills",
+      "commit": "5909a72e62b5fbb809935fb6a55b58bdbe175074",
+      "sourceType": "github",
+      "skillPath": "engineering/skills/sql-database-assistant/SKILL.md",
+      "computedHash": "3bc82391ba3ec9b687c5b95f0179f61506bd3ad845ac1955ec00066a6be2be35"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71"
+    },
+    "webapp-testing": {
+      "source": "anthropics/skills",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "sourceType": "github",
+      "skillPath": "skills/webapp-testing/SKILL.md",
+      "computedHash": "48cd9a742a59250edec6db89cf081ef5465f365e2133f6d6c5e29c380b754b7d"
+    }
+  }
+}

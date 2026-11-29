@@ -51,6 +51,15 @@ export function LessonIcon(props: IconProps) {
   );
 }
 
+export function CaptionIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M7 9h10M7 13h7" />
+    </Svg>
+  );
+}
+
 export function PersonIcon(props: IconProps) {
   return (
     <Svg {...props}>
@@ -58,19 +67,6 @@ export function PersonIcon(props: IconProps) {
       <path d="M4.5 20c.6-3.9 3.7-6 7.5-6s6.9 2.1 7.5 6" />
     </Svg>
   );
-}
-
-export function LightModeIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </Svg>
-  );
-}
-
-export function DarkModeIcon(props: IconProps) {
-  return <Svg {...props}><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" /></Svg>;
 }
 
 export function PlayIcon(props: IconProps) {

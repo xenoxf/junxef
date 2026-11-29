@@ -11,6 +11,9 @@ export interface AppConfig {
     buildingModel: string;
     reviewModel: string;
     fallbackModels: string[];
+    /** Política de reintentos: modelos × intentos por modelo (3 × 3 por defecto). */
+    maxModels: number;
+    maxAttempts: number;
   };
   narration: {
     elevenLabsKey: string | null;
@@ -59,6 +62,8 @@ export default (): AppConfig => ({
       .split(",")
       .map((model) => model.trim())
       .filter(Boolean),
+    maxModels: Number(process.env.LLM_MAX_MODELS ?? 3),
+    maxAttempts: Number(process.env.LLM_MAX_ATTEMPTS ?? 3),
   },
   narration: {
     elevenLabsKey: process.env.ELEVENLABS_API_KEY ?? null,

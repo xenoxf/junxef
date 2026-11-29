@@ -11,6 +11,7 @@ import {
 import type { Stage, StageInteraction } from "./stage";
 import { SvgStage, sanitizeSvgMarkup } from "./svg-stage";
 import { PlaybackClock, prefersReducedMotion } from "./playback-clock";
+import { sceneBackground } from "./scene-background";
 
 const toColor = (value: string | undefined, fallback = 0xffffff): number => {
   if (!value) return fallback;
@@ -203,8 +204,8 @@ export class PixiStage implements Stage {
     const app = new Application();
     await app.init({
       resizeTo: this.container,
-      // CSS colours are understood by Pixi's Color; keeps the SVG background.
-      background: this.world?.viewport.background ?? 0x0b1220,
+      // CSS colours are understood by Pixi's Color; keep it light like the SVG.
+      background: sceneBackground(this.world?.viewport.background),
       antialias: true,
       // Required so canvas.toDataURL() returns the rendered frame in capture().
       preserveDrawingBuffer: true,
@@ -251,7 +252,7 @@ export class PixiStage implements Stage {
     // reused stage) must not inherit a stale rotation from the previous world.
     this.scene.rotation = 0;
     this.scene.pivot.set(0, 0);
-    this.app.renderer.background.color = world.viewport.background;
+    this.app.renderer.background.color = sceneBackground(world.viewport.background);
 
     const layerNames = [...world.layers];
     for (const entity of Object.values(world.entities)) {

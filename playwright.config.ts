@@ -16,6 +16,9 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${FRONT_PORT}`,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
+    // Containers often expose only 64 MB of /dev/shm; without this Chromium
+    // crashes while rendering the scene.
+    launchOptions: { args: ["--disable-dev-shm-usage"] },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

@@ -191,6 +191,9 @@ export const WorldSnapshotSchema = z
   .strict();
 export type WorldSnapshot = z.infer<typeof WorldSnapshotSchema>;
 
+/** Light paper tone used when a scene does not specify a background. */
+export const DEFAULT_SCENE_BACKGROUND = "#f6f7f5";
+
 /** Rough duration used to reserve timeline space before audio exists. */
 export function estimateNarrationMs(text: string, rate = 1): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;

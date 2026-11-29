@@ -9,6 +9,7 @@ import {
 } from "@junxef/shared";
 import type { Stage, StageInteraction } from "./stage";
 import { PlaybackClock, prefersReducedMotion } from "./playback-clock";
+import { sceneBackground } from "./scene-background";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -674,7 +675,7 @@ export class SvgStage implements Stage {
     const x = this.cameraProxy.x - width / 2;
     const y = this.cameraProxy.y - height / 2;
     this.svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
-    this.svg.style.background = world.viewport.background;
+    this.svg.style.background = sceneBackground(world.viewport.background);
     if (this.sceneRoot) {
       const rotation = this.cameraProxy.rotation;
       if (Math.abs(rotation) > 0.0001) {
@@ -769,7 +770,7 @@ export class SvgStage implements Stage {
       canvas.height = Math.max(1, Math.round(this.world.viewport.height));
       const context = canvas.getContext("2d");
       if (!context) return svgUrl;
-      context.fillStyle = this.world.viewport.background;
+      context.fillStyle = sceneBackground(this.world.viewport.background);
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       return canvas.toDataURL("image/png");

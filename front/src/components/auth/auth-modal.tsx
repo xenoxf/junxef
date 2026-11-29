@@ -186,7 +186,7 @@ export function AuthModal({ mode, onClose }: Props) {
               autoComplete={current === "register" ? "new-password" : "current-password"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              minLength={12}
+              minLength={5}
               required
             />
           )}

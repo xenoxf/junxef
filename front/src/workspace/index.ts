@@ -1,5 +1,6 @@
 export { Composer } from "./composer";
 export { EmptyState } from "./empty-state";
+export { ExplanationPanel } from "./explanation-panel";
 export { LessonCaption } from "./lesson-caption";
 export { LessonPlayer } from "./lesson-player";
 export { LessonTranscript } from "./lesson-transcript";

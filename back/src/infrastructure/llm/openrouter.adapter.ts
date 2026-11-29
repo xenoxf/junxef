@@ -25,8 +25,9 @@ interface OpenRouterResponse {
   error?: { message?: string; code?: string | number };
 }
 
-const MAX_MODELS = 3;
-const MAX_ATTEMPTS_PER_MODEL = 3;
+const DEFAULT_MAX_MODELS = 3;
+const DEFAULT_MAX_ATTEMPTS = 3;
+const MAX_RETRY_DELAY_MS = 5_000;
 
 /** Only the Free Models Router or an explicit `:free` model may be used. */
 export const isFreeModel = (id: string): boolean =>
@@ -57,6 +58,30 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> => {
 /** True for transient errors where retrying the model can yield a response. */
 const isRetryable = (status: number): boolean =>
   status === 408 || status === 429 || status >= 500;
+
+/** `Retry-After` can be seconds or an HTTP date; OpenRouter may omit it. */
+const parseRetryAfter = (value: string | null): number | undefined => {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds) * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
+};
+
+/**
+ * 429 needs a longer pause than 5xx: a 200 ms retry cannot clear a per-minute
+ * or per-day quota. A server-provided `Retry-After` wins; otherwise back off
+ * exponentially with jitter, always bounded so a run is never stuck.
+ */
+const retryDelayMs = (status: number, attempt: number, retryAfter: string | null): number => {
+  const jitter = Math.floor(Math.random() * 120);
+  const hinted = parseRetryAfter(retryAfter);
+  if (status === 429 && hinted !== undefined) {
+    return Math.min(Math.max(hinted, 200), MAX_RETRY_DELAY_MS) + jitter;
+  }
+  const base = status === 429 ? 400 : 200;
+  return Math.min(base * 2 ** (attempt - 1) + jitter, MAX_RETRY_DELAY_MS);
+};
 
 /**
  * 401/403 means the key is invalid or lacks permission. Retrying or rotating
@@ -89,14 +114,21 @@ export class OpenRouterAdapter implements LlmPort {
       throw new Error(`Modelo no permitido: ${request.model}. Solo se permite openrouter/free o modelos :free`);
     }
     const fallbacks = this.config.get<string[]>("openRouter.fallbackModels") ?? [];
+    const configuredModels = this.config.get<number>("openRouter.maxModels", DEFAULT_MAX_MODELS);
+    const configuredAttempts = this.config.get<number>("openRouter.maxAttempts", DEFAULT_MAX_ATTEMPTS);
+    // Clamp defensively: a bad env value must not turn one run into an
+    // unbounded loop of HTTP calls.
+    const maxModels = Math.min(Math.max(Math.trunc(configuredModels) || DEFAULT_MAX_MODELS, 1), 5);
+    const maxAttempts = Math.min(Math.max(Math.trunc(configuredAttempts) || DEFAULT_MAX_ATTEMPTS, 1), 5);
     const models = [
       request.model,
       ...fallbacks.filter((model) => model !== request.model && isFreeModel(model)),
-    ].slice(0, MAX_MODELS);
+    ].slice(0, maxModels);
     const problems: string[] = [];
+    let quotaExhausted = false;
 
     for (const model of models) {
-      for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt++) {
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         throwIfAborted(signal);
         try {
           const response = await this.fetchCompletion(
@@ -129,8 +161,11 @@ export class OpenRouterAdapter implements LlmPort {
             if (response.status === 401 || response.status === 403) {
               throw new OpenRouterAuthError(problem);
             }
-            if (isRetryable(response.status) && attempt < MAX_ATTEMPTS_PER_MODEL) {
-              await sleep(200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 120), signal);
+            if (response.status === 429 && /free-models-per-day|rate limit exceeded/i.test(detail)) {
+              quotaExhausted = true;
+            }
+            if (isRetryable(response.status) && attempt < maxAttempts) {
+              await sleep(retryDelayMs(response.status, attempt, response.headers.get("retry-after")), signal);
               continue;
             }
             break; // try the next model
@@ -201,15 +236,20 @@ export class OpenRouterAdapter implements LlmPort {
           const problem = error instanceof Error ? error.message : String(error);
           problems.push(problem);
           if (problem.includes("OPENROUTER_API_KEY")) throw error;
-          if (attempt < MAX_ATTEMPTS_PER_MODEL) {
-            await sleep(200 * 2 ** (attempt - 1), signal);
+          if (attempt < maxAttempts) {
+            await sleep(retryDelayMs(500, attempt, null), signal);
             continue;
           }
         }
       }
     }
 
-    throw new Error(problems.at(-1) ?? "Sin respuesta del modelo");
+    const last = problems.at(-1) ?? "Sin respuesta del modelo";
+    throw new Error(
+      quotaExhausted
+        ? `${last} · Cuota diaria de modelos gratuitos agotada (${maxModels} modelos × ${maxAttempts} intentos). Añade 10 créditos en OpenRouter o espera al reset diario.`
+        : last,
+    );
   }
 
   /**

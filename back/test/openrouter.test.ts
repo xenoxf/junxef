@@ -8,9 +8,23 @@ const config = {
     if (key === "openRouter.apiKey") return "test-key";
     if (key === "openRouter.baseUrl") return "https://openrouter.ai/api/v1";
     if (key === "openRouter.fallbackModels") return [];
+    if (key === "openRouter.maxModels") return 3;
+    if (key === "openRouter.maxAttempts") return 3;
     return fallback;
   },
 } as unknown as ConfigService;
+
+const configWithLimits = (limits: { maxModels?: number; maxAttempts?: number; fallbacks?: string[] }) =>
+  ({
+    get: (key: string, fallback?: unknown) => {
+      if (key === "openRouter.apiKey") return "test-key";
+      if (key === "openRouter.baseUrl") return "https://openrouter.ai/api/v1";
+      if (key === "openRouter.fallbackModels") return limits.fallbacks ?? [];
+      if (key === "openRouter.maxModels") return limits.maxModels ?? 3;
+      if (key === "openRouter.maxAttempts") return limits.maxAttempts ?? 3;
+      return fallback;
+    },
+  }) as unknown as ConfigService;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -224,5 +238,60 @@ describe("OpenRouter adapter", () => {
     await expect(pending).rejects.toBeInstanceOf(LlmAbortedError);
     expect(fetchMock).toHaveBeenCalledTimes(1); // no retry and no model rotation
     expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it("honours configured retry limits (3×3 is the default, not hardcoded)", async () => {
+    const fetchMock = vi.fn(async () => new Response("rate limited", { status: 429 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      new OpenRouterAdapter(configWithLimits({ maxModels: 1, maxAttempts: 1, fallbacks: ["backup:free"] })).act({
+        model: "primary:free",
+        messages: [],
+        tools: [],
+      }),
+    ).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the daily free quota exhaustion with an actionable message", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: { message: "Rate limit exceeded: free-models-per-day" } }), { status: 429 })),
+    );
+
+    await expect(
+      new OpenRouterAdapter(configWithLimits({ maxModels: 1, maxAttempts: 1 })).act({
+        model: "openrouter/free",
+        messages: [],
+        tools: [],
+      }),
+    ).rejects.toThrow(/Cuota diaria.*10 créditos/s);
+  });
+
+  it("waits for Retry-After before retrying a 429", async () => {
+    vi.useFakeTimers();
+    try {
+      const limited = new Response("rate limited", { status: 429, headers: { "Retry-After": "1" } });
+      const ok = new Response(
+        JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+      const fetchMock = vi.fn().mockResolvedValueOnce(limited).mockResolvedValueOnce(limited).mockResolvedValueOnce(ok);
+      vi.stubGlobal("fetch", fetchMock);
+
+      const pending = new OpenRouterAdapter(configWithLimits({ maxModels: 1 })).act({
+        model: "openrouter/free",
+        messages: [],
+        tools: [],
+      });
+      // 2 retries × 1000 ms from Retry-After; a short 200 ms backoff would not
+      // have advanced far enough to issue the third call.
+      await vi.advanceTimersByTimeAsync(2_500);
+      await expect(pending).resolves.toMatchObject({ text: "ok" });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

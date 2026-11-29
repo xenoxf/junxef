@@ -104,7 +104,7 @@ Registro de las decisiones que explican **por qué el código es así**. Incluye
 **Decisión.**
 
 - Modelo por defecto: **Free Models Router** (`openrouter/free`), con dos modelos gratuitos de respaldo (`nvidia/nemotron-3.5-super-vl:free`, `recursive/flint-v1.0:free`) para un total de 3 modelos.
-- El adaptador aplica **3 intentos por modelo** (2 reintentos) con backoff exponencial y jitter ante 408/429/5xx y rota entre los modelos de respaldo (hasta 9 llamadas). Sanitiza nombres de herramientas (`plan.write` → `plan_write`) porque varios proveedores rechazan puntos; el registro acepta ambas formas por defensividad. La documentación usa «3 intentos (2 reintentos)», que es lo que hace `MAX_ATTEMPTS_PER_MODEL = 3`.
+- El adaptador aplica la política **3/3**: 3 modelos × 3 intentos por modelo (9 llamadas como máximo), configurable con `LLM_MAX_MODELS` / `LLM_MAX_ATTEMPTS`. El backoff ante 408/429/5xx es exponencial con jitter; en 429 se respeta `Retry-After` si el servidor lo envía (tope 5 s). Sanitiza nombres de herramientas (`plan.write` → `plan_write`) porque varios proveedores rechazan puntos; el registro acepta ambas formas por defensividad.
 - Se eliminaron los adaptadores TTS externos: la narración es local (Piper en servidor/navegador, Web Speech como fallback).
 - Se limita el número de capturas de pantalla para evitar bucles del modelo en modo revisión: la spec original hablaba de 2 por turno y el código actual aplica un tope de 3 por run.
 - Se compacta el historial de mensajes para contener el gasto de tokens en conversaciones largas.

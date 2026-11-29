@@ -11,14 +11,12 @@ interface SidebarProps {
   conversations: Conversation[];
   activeId: string | null;
   query: string;
-  showArchived: boolean;
   user: User | null;
   guest: boolean;
   actions: LessonActions;
   onClose: () => void;
   onNewLesson: () => void;
   onQueryChange: (query: string) => void;
-  onToggleArchived: () => void;
   onLogin: () => void;
   onLogout: () => void;
 }
@@ -28,14 +26,12 @@ export function Sidebar({
   conversations,
   activeId,
   query,
-  showArchived,
   user,
   guest,
   actions,
   onClose,
   onNewLesson,
   onQueryChange,
-  onToggleArchived,
   onLogin,
   onLogout,
 }: SidebarProps) {
@@ -43,12 +39,7 @@ export function Sidebar({
     <aside className="sidebar" aria-label="Lecciones" inert={!open}>
       <SidebarBrand onClose={onClose} />
       <NewLessonButton onClick={onNewLesson} />
-      <LessonFilters
-        query={query}
-        showArchived={showArchived}
-        onQueryChange={onQueryChange}
-        onToggleArchived={onToggleArchived}
-      />
+      <LessonFilters query={query} onQueryChange={onQueryChange} />
       <LessonList conversations={conversations} activeId={activeId} actions={actions} />
       <SidebarAccount user={user} guest={guest} onLogin={onLogin} onLogout={onLogout} />
     </aside>

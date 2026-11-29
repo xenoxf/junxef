@@ -40,6 +40,14 @@ const readCsrf = (): string => {
 export const CONNECTION_ERROR_MESSAGE =
   "No se pudo conectar con el servidor. Comprueba que el backend esté en marcha.";
 
+/** HTTP error with the status attached, so callers can react to 409/401. */
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   const headers = new Headers(init?.headers);
@@ -77,7 +85,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         ? "Sesión no válida. Vuelve a entrar en tu cuenta."
         : message;
     logError("api", `${method} ${path} → ${friendly}`);
-    throw new Error(friendly);
+    throw new ApiError(response.status, friendly);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

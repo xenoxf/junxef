@@ -22,12 +22,10 @@
 
 .canvas {
   position: absolute; inset: 60px 16px 92px;
-  border: 1px solid var(--line); border-radius: 14px;
+  border: 0; border-radius: 14px;
   background: var(--paper);
-  box-shadow: 0 1px 2px rgba(29, 33, 31, 0.03);
   overflow: hidden;
 }
-.canvas.is-empty { border-color: transparent; box-shadow: none; }
 .canvas-stage { position: absolute; inset: 0; }
 .canvas-stage svg { display: block; }
 .canvas-stage.scene-enter svg { animation: scene-in 400ms var(--ease) both; }
@@ -58,8 +56,76 @@
 .menu-fab { left: 12px; }
 .app-shell:not(.sidebar-closed) .menu-fab,
 .app-shell:not(.sidebar-closed) .sidebar-open { display: none; }
-.theme-fab { right: 56px; }
-.tts-fab { right: 12px; }
+.tts-fab { right: 56px; }
+.explanation-fab { right: 12px; }
+.explanation-fab[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+
+/* Shown only while switching lessons, so the empty prompt never flashes. */
+.lesson-loading {
+  position: absolute; z-index: 4; left: 50%; top: 44%;
+  transform: translate(-50%, -50%); margin: 0;
+  color: var(--ink-faint); font-size: 13px; letter-spacing: 0.01em;
+}
+
+/* Floating text explanation: same clock and text as the spoken narration. */
+.explanation-panel {
+  position: absolute; z-index: 6; right: 20px; top: 60px;
+  display: flex; flex-direction: column;
+  width: min(330px, calc(100% - 40px)); max-height: min(48vh, 420px);
+  border: 0; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: none;
+  overflow: hidden;
+}
+.explanation-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 10px 10px 14px; border: 0;
+}
+.explanation-head strong { font-size: 13px; font-weight: 600; color: var(--ink); }
+.explanation-mark { color: var(--ink-faint); }
+.explanation-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ink-faint); flex: 0 0 6px;
+}
+.explanation-dot.is-live { background: var(--accent); animation: live-pulse 1.4s ease-in-out infinite; }
+.explanation-dot.is-busy { background: var(--accent); opacity: 0.5; }
+.explanation-close {
+  margin-left: auto;
+  flex: 0 0 26px; width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border: none; border-radius: 7px; background: transparent; color: var(--ink-soft);
+}
+.explanation-close:hover { background: var(--hover); color: var(--ink); }
+.explanation-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
+.explanation-segment {
+  display: flex; gap: 10px; width: 100%;
+  padding: 9px 8px; border: none; border-radius: 9px;
+  background: transparent; color: var(--ink-soft);
+  font-size: 12.5px; line-height: 1.5; text-align: left;
+  transition: background 140ms ease, color 140ms ease;
+}
+.explanation-segment:hover { background: var(--hover); color: var(--ink); }
+.explanation-segment.is-past { opacity: 0.6; }
+.explanation-segment.is-active {
+  background: var(--accent-soft); color: var(--accent); font-weight: 500;
+}
+.explanation-time {
+  flex: 0 0 auto; color: var(--ink-faint);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.explanation-text { flex: 1; min-width: 0; }
+.explanation-empty {
+  flex: 1; min-height: 96px;
+  display: grid; place-items: center; color: var(--ink-faint); opacity: 0.55;
+}
+.explanation-live {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 12px 14px; color: var(--ink-soft);
+  font-size: 12.5px; line-height: 1.55;
+}
+.explanation-live p { margin: 0 0 8px; }
+.explanation-live .explanation-time { margin-right: 8px; }
 
 .lesson-player {
   position: absolute; z-index: 6; left: 50%; bottom: 104px;
@@ -198,7 +264,7 @@
   .canvas { inset: 60px 12px 92px; border-radius: 12px; }
   .workspace-header { left: 56px; right: 104px; }
   .workspace-header h1 { max-width: 44vw; font-size: 13px; }
-  .lesson-transcript { top: 56px; right: 12px; max-height: 28vh; }
+  .explanation-panel { top: 56px; right: 12px; width: min(290px, calc(100% - 24px)); max-height: 32vh; }
   .selection-bar { max-width: calc(100% - 180px); }
 }
 @media (max-width: 560px) {

@@ -66,7 +66,8 @@ Variables importantes:
 | `TRUST_PROXY` | `0` | Solo `1` detrás de un proxy de confianza (nginx en Docker); con `0` se ignora `X-Forwarded-For`. |
 | `OPENROUTER_API_KEY` | vacía | Único proveedor de IA por API. Vacía ⇒ agente mock. SearXNG es self-hosted; Jina/Exa son opt-in. |
 | `PLANNING_MODEL`, `BUILDING_MODEL`, `REVIEW_MODEL` | `openrouter/free` | Modelos por fase. Solo se aceptan `openrouter/free` o IDs que terminen en `:free`. |
-| `FALLBACK_MODELS` | 2–3 modelos `:free` | Rotación ante 408/429/5xx con 3 intentos por modelo (2 reintentos). |
+| `FALLBACK_MODELS` | 2–3 modelos `:free` | Rotación ante 408/429/5xx con política 3/3 (3 modelos × 3 intentos); 429 respeta `Retry-After`. |
+| `LLM_MAX_MODELS`, `LLM_MAX_ATTEMPTS` | `3`, `3` | Límites de la política de reintentos (máx. 5 cada uno). |
 | `REDIS_URL` | vacío | Sin él, eventos y caché viven en memoria (solo desarrollo). |
 | `DATABASE_URL` | vacío | PostgreSQL opcional; la app funciona sin SQL. |
 | `SESSION_TTL_SECONDS` | `2592000` (30 días) | Sesiones de usuario, con TTL deslizante. `ANON_SESSION_TTL_SECONDS` = `604800` (7 días) para invitados. |

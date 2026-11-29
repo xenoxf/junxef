@@ -38,18 +38,6 @@
   --radius: 12px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --danger: #f97066;
-    --danger-on: #2b0d0a;
-  }
-}
-
-:root[data-theme="dark"] {
-  --danger: #f97066;
-  --danger-on: #2b0d0a;
-}
-
 /* Without preflight, `border` only sets a width; give toast descendants a
    visible edge without touching the rest of the application. */
 @layer components {

@@ -31,8 +31,10 @@ test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Reproducir lección" })).toBeVisible();
   await page.getByRole("button", { name: "Reproducir lección" }).click();
 
-  // New v1 flows: transcript, repeat, local voice and ChatGPT-style session actions.
-  await expect(page.locator(".lesson-transcript")).toBeVisible();
+  // Text explanation is driven by the narration clock, plus repeat, local
+  // voice and ChatGPT-style session actions.
+  await expect(page.locator(".explanation-panel")).toBeVisible();
+  await expect(page.locator(".explanation-segment").first()).toBeVisible();
   await page.getByRole("button", { name: "Repetir la explicación desde aquí" }).click();
   await page.getByRole("button", { name: "Activar voz local Piper" }).click();
   await expect(page.getByRole("button", { name: "Desactivar voz local Piper" })).toBeVisible();
@@ -41,15 +43,14 @@ test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   await expect(page.locator(".lesson-list")).toContainText("Lección renombrada");
   await page.getByRole("button", { name: "Archivar lección" }).first().click();
   await expect(page.locator(".lesson-list")).not.toContainText("Lección renombrada");
-  await page.getByRole("button", { name: "Ver archivadas" }).click();
-  await expect(page.locator(".lesson-list")).toContainText("Lección renombrada");
-  await page.getByRole("button", { name: "Ocultar archivadas" }).click();
 
   // Scene entities are selectable and can be sent back to the agent for explanation.
   await page.locator(".canvas-stage svg [data-entity]").first().click({ force: true });
   await expect(page.locator(".selection-bar")).toBeVisible();
   await expect(page.getByRole("button", { name: "Explicar" })).toBeVisible();
-  await page.getByRole("button", { name: "Deseleccionar" }).click();
+  // Rename/archive toasts float above the selection bar; dispatch the click
+  // on the element so the test does not race their auto-dismiss animation.
+  await page.locator('.selection-bar button[aria-label="Deseleccionar"]').evaluate((button) => (button as HTMLElement).click());
   await expect(page.locator(".selection-bar")).toHaveCount(0);
 
   await page.locator(".sidebar-foot button").click();

@@ -6,7 +6,6 @@ import {
   getWorld,
   subscribeToEvents,
   uploadSnapshot,
-  worldApi,
 } from "./api/client";
 import { notifyError, notifyInfo, notifySuccess } from "./lib/notify";
 import type { Conversation, User } from "./api/client";
@@ -21,9 +20,9 @@ import type { LessonActions } from "./components/sidebar";
 import {
   Composer,
   EmptyState,
+  ExplanationPanel,
   LessonCaption,
   LessonPlayer,
-  LessonTranscript,
   SelectionBar,
   WorkspaceHeader,
   WorkspaceTools,
@@ -31,6 +30,7 @@ import {
 } from "./workspace";
 import { log, logDev, logError } from "./debug/log";
 import { Toaster } from "./components/ui/toaster";
+import { UserDeltaQueue } from "./api/user-delta-queue";
 import { hasActiveRun, useAppStore } from "./store/useAppStore";
 import "./styles.css";
 
@@ -104,7 +104,6 @@ export function App() {
   const status = useAppStore((state) => state.status);
   const authModal = useAppStore((state) => state.authModal);
   const rate = useAppStore((state) => state.rate);
-  const theme = useAppStore((state) => state.theme);
   const events = useAppStore((state) => state.events);
 
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 900);
@@ -131,11 +130,18 @@ export function App() {
   const snapshotBusy = useRef(false);
   const lastUiTick = useRef(0);
   const playingRef = useRef(false);
+  // Coalesces rapid interaction deltas and flushes them serially, always
+  // reading the revision returned by the previous response.
+  const userDeltas = useRef<UserDeltaQueue | null>(null);
+  if (!userDeltas.current) userDeltas.current = new UserDeltaQueue();
   const [piperEnabled, setPiperEnabled] = useState(() => isPiperWebEnabled());
   const [lessonQuery, setLessonQuery] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
   const [selectedEntity, setSelectedEntity] = useState<{ id: string; label: string } | null>(null);
   const [wordData, setWordData] = useState<WordData | null>(null);
+  // While a lesson is loading, keep the composer where it was and suppress the
+  // "new lesson" prompt: otherwise switching chats flashes the empty layout.
+  const [switchingLesson, setSwitchingLesson] = useState(false);
+  const [explanationOpen, setExplanationOpen] = useState(true);
 
   const running = status === "running" || status === "starting";
   const transcript = useMemo(() => toTranscript(events), [events]);
@@ -215,7 +221,7 @@ export function App() {
   };
 
   const refreshLessons = async (query = lessonQuery): Promise<void> => {
-    const items = await conversationsApi.list(query, showArchived);
+    const items = await conversationsApi.list(query, false);
     useAppStore.getState().setConversations(items);
   };
 
@@ -283,27 +289,17 @@ export function App() {
     });
     return () => {
       active = false;
+      userDeltas.current?.clear();
       teardownRun();
       log("app", "desmontando");
     };
   }, []);
 
-  const applyUserDelta = async (ops: Array<Record<string, unknown>>): Promise<void> => {
-    const current = useAppStore.getState().world;
-    if (!current) return;
-    try {
-      const response = await worldApi.applyDelta(current.id, {
-        type: "world_delta",
-        worldId: current.id,
-        revision: current.revision + 1,
-        source: "user",
-        ops,
-      } as never);
-      if (response?.world) useAppStore.getState().setWorld(response.world);
-    } catch (cause) {
+  const applyUserDelta = (ops: Array<Record<string, unknown>>): void => {
+    userDeltas.current?.enqueue(ops, (cause) => {
       logError("stage", "no se pudo aplicar el cambio del usuario", cause);
       notifyError("No se pudo guardar el cambio en la escena", { description: errorMessage(cause) });
-    }
+    });
   };
 
   const handleSelect = (id: string | null): void => {
@@ -470,9 +466,12 @@ export function App() {
   const openConversation = async (id: string) => {
     teardownRun();
     const seq = ++openSeq.current;
+    // Pending interaction deltas belong to the lesson we are leaving.
+    userDeltas.current?.clear();
     // Invalidate worlds requested by the lesson we are leaving.
     worldFetchSeq.current += 1;
     log("conversación", `abriendo ${id}`);
+    setSwitchingLesson(true);
     // setConversation clears the SSE cursor and all run state: event ids are
     // global, so a stale cursor would swallow every event of this lesson.
     useAppStore.getState().setConversation(id);
@@ -497,6 +496,8 @@ export function App() {
         description: message,
         onRetry: () => void openConversation(id),
       });
+    } finally {
+      if (seq === openSeq.current) setSwitchingLesson(false);
     }
     if (window.innerWidth <= 900) setSidebarOpen(false);
   };
@@ -520,7 +521,7 @@ export function App() {
       useAppStore.getState().setRun(result.runId);
       setWordData(null);
       setDraft("");
-      const items = await conversationsApi.list(lessonQuery, showArchived);
+      const items = await conversationsApi.list(lessonQuery, false);
       useAppStore.getState().setConversations(items.map((item) => item.id === id ? { ...item, lastGoal: trimmed, title: item.title || trimmed.slice(0, 60) } : item));
 
       teardownRun();
@@ -702,17 +703,6 @@ export function App() {
     });
   };
 
-  const toggleArchived = () => {
-    const next = !showArchived;
-    setShowArchived(next);
-    void conversationsApi.list(lessonQuery, next)
-      .then((items) => useAppStore.getState().setConversations(items))
-      .catch((cause) => {
-        logError("ui", "no se pudo filtrar el historial", cause);
-        notifyError("No se pudo filtrar el historial", { description: errorMessage(cause) });
-      });
-  };
-
   const logout = async () => {
     log("auth", "cerrando sesión");
     try {
@@ -752,12 +742,6 @@ export function App() {
     log("ui", `velocidad ${next}×`);
   };
 
-  const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    log("ui", `cambiando tema a ${next}`);
-    useAppStore.getState().setTheme(next);
-  };
-
   const togglePiper = () => {
     const next = !piperEnabled;
     setPiperWebEnabled(next);
@@ -787,29 +771,27 @@ export function App() {
         conversations={conversations}
         activeId={conversationId}
         query={lessonQuery}
-        showArchived={showArchived}
         user={user}
         guest={guest}
         actions={lessonActions}
         onClose={() => { log("ui", "cerrando sidebar"); setSidebarOpen(false); }}
         onNewLesson={startNewLesson}
         onQueryChange={changeQuery}
-        onToggleArchived={toggleArchived}
         onLogin={() => openAuth("login")}
         onLogout={() => void logout()}
       />
 
       <main className="workspace" id="main">
         <WorkspaceTools
-          theme={theme}
           piperEnabled={piperEnabled}
+          explanationOpen={explanationOpen}
           onOpenSidebar={() => { log("ui", "abriendo sidebar"); setSidebarOpen(true); }}
-          onToggleTheme={toggleTheme}
           onTogglePiper={togglePiper}
+          onToggleExplanation={() => setExplanationOpen((open) => !open)}
         />
         <WorkspaceHeader status={status} running={running} />
 
-        <div className={world ? "canvas" : "canvas is-empty"}>
+        <div className="canvas">
           <div
             className="canvas-stage"
             ref={stageHost}
@@ -822,7 +804,10 @@ export function App() {
           />
         </div>
 
-        {!world && <EmptyState />}
+        {!world && !switchingLesson && <EmptyState />}
+        {!world && switchingLesson && (
+          <p className="lesson-loading" role="status">Cargando lección…</p>
+        )}
 
         {world && duration > 0 && (
           <LessonPlayer
@@ -836,8 +821,19 @@ export function App() {
           />
         )}
 
-        <LessonCaption caption={caption} wordData={wordData} playhead={playhead} />
-        <LessonTranscript entries={transcript} timeLabel={formatTime} />
+        <LessonCaption caption={caption} world={world} wordData={wordData} playhead={playhead} />
+        {world && !switchingLesson && explanationOpen && (
+          <ExplanationPanel
+            segments={world.narration}
+            liveEntries={transcript}
+            playhead={playhead}
+            playing={playing}
+            generating={running}
+            onSeek={seek}
+            onClose={() => setExplanationOpen(false)}
+            timeLabel={formatTime}
+          />
+        )}
 
         {selectedEntity && (
           <SelectionBar
@@ -852,7 +848,7 @@ export function App() {
           rate={rate}
           busy={busy}
           running={running}
-          hasWorld={Boolean(world)}
+          hasWorld={Boolean(world) || switchingLesson}
           onDraftChange={setDraft}
           onSubmit={() => void launch(draft)}
           onCycleRate={cycleRate}

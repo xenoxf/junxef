@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import {
+  DEFAULT_SCENE_BACKGROUND,
   WorldSchema,
   WorldDeltaSchema,
   WorldSnapshotSchema,
@@ -285,7 +286,7 @@ export class WorldRuntime {
       id,
       revision: 0,
       title,
-      viewport: { width: 1280, height: 720, background: "#0b1220" },
+      viewport: { width: 1280, height: 720, background: DEFAULT_SCENE_BACKGROUND },
       camera: { x: 640, y: 360, zoom: 1, rotation: 0 },
       cameraCues: [],
       renderer: "svg",

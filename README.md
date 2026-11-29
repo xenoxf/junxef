@@ -95,7 +95,7 @@ El front genera `robots.txt` en cada build y, si se define `VITE_SITE_URL` con e
 
 **Restricción estricta:** el adaptador solo acepta identificadores `openrouter/free` o que terminen en `:free`. Cualquier otro modelo (incluido `openrouter/auto`) se rechaza antes de hacer la llamada.
 
-Ante un **429** el adaptador hace **3 intentos por modelo (2 reintentos) con backoff exponencial y jitter**; si sigue fallando, rota al siguiente modelo gratuito (hasta 3 modelos × 3 intentos = 9 llamadas como máximo). Un 429 transitorio no se pierde: se obtiene la respuesta del LLM. Si se agota la cuota diaria de todos los modelos gratuitos, el error se reporta de forma explícita.
+Ante un **429** el adaptador aplica la política **3/3**: 3 intentos por modelo y 3 modelos como máximo (9 llamadas). El backoff es exponencial con jitter y, si OpenRouter envía `Retry-After`, se respeta (tope 5 s); así un 429 transitorio no se pierde. Agotados los 3 modelos, el error indica explícitamente que la cuota diaria de modelos gratuitos se agotó y qué hacer (añadir 10 créditos o esperar al reset). Los límites son configurables con `LLM_MAX_MODELS` y `LLM_MAX_ATTEMPTS`.
 
 La narración se sintetiza **localmente**: Piper en el servidor cuando se configura `PIPER_MODEL` y Piper WASM en el navegador de forma opcional; Web Speech es el último fallback. El backend **nunca llama a proveedores de voz externos**. Sin `OPENROUTER_API_KEY` se usa un agente local determinista para desarrollo y tests.
 

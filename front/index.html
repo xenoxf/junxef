@@ -47,17 +47,6 @@
   ]
 }
 </script>
-    <script>
-      // Apply the saved (or system) scheme before first paint to avoid a flash.
-      try {
-        var theme = localStorage.getItem("junxef-theme");
-        if (theme !== "light" && theme !== "dark") {
-          theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        }
-        document.documentElement.dataset.theme = theme;
-        document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#000000" : "#ffffff";
-      } catch (error) { /* theming is cosmetic */ }
-    </script>
   </head>
   <body>
     <div id="root"></div>

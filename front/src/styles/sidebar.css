@@ -68,10 +68,6 @@
   border-radius: 4px;
 }
 .lesson-search::placeholder { color: var(--ink-faint); }
-.tool-button { width: 34px; height: 34px; flex: 0 0 34px; }
-.tool-button[aria-pressed="true"] {
-  background: var(--accent-soft); color: var(--accent);
-}
 
 /* A chronological index. Group labels are sentence case: they describe
    when, they do not shout like section eyebrows. */
@@ -124,7 +120,6 @@
 .lesson-row:focus-within .row-action { opacity: 1; }
 .row-action:hover { background: var(--active); color: var(--ink); }
 .row-action.is-danger:hover { color: #b3392f; }
-:root[data-theme="dark"] .row-action.is-danger:hover { color: #f0a095; }
 
 .sidebar-empty {
   margin: 0; padding: 8px 10px;
