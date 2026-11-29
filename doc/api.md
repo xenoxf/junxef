@@ -16,7 +16,8 @@ Base: **`/api/v1`**. Todo el cuerpo y todos los eventos se validan con los esque
 
 | Método | Ruta | Descripción | Respuesta |
 |---|---|---|---|
-| `GET` | `/health` | Comprobación de vida | 200 |
+| `GET` | `/health` | Comprobación de vida (público) | 200 |
+| `GET` | `/health/metrics` | Contadores agregados operacionales; público y sin contenido de prompts ni datos de sesión (ver más abajo) | 200 |
 | `POST` | `/auth/guest` | Crea sesión de invitado | 201 + cookie |
 | `POST` | `/auth/register` | Crea cuenta y reclama el trabajo del invitado | 201 |
 | `POST` | `/auth/login` | Inicia sesión y reclama el invitado | 200 |
@@ -90,7 +91,17 @@ Los eventos de runs anteriores se filtran por `runId` para que un stream reanuda
 3. El gateway valida el token en caché, lo **borra** (un solo uso) y registra el socket por `runId`. Errores: `MISSING_TOKEN`, `INVALID_TOKEN`, `EXPIRED_TOKEN`.
 4. El servidor emite `audio.start`, `audio.chunk` (base64), `audio.end` (con `wordTimings`) o `audio.error`.
 
-En la configuración actual el adaptador TTS es `LocalOnlyTts`, por lo que no se producen chunks: la envelope existe, pero el audio real se genera en el navegador con Web Speech (con Kokoro previsto y aún no implementado).
+El adaptador por defecto sin `PIPER_MODEL` es `LocalOnlyTts`: no produce chunks y el audio se genera en el navegador con Web Speech. **Con `PIPER_MODEL` configurado**, `PiperTtsAdapter` sintetiza localmente y emite **chunks WAV reales** por `audio.chunk` (además de `wordTimings` si se activa `FORCED_ALIGNMENT=on`). En ningún caso se llama a un proveedor de voz externo.
+
+### Métricas públicas
+
+`GET /health/metrics` es `@Public()` deliberadamente: es una sonda operacional,
+no analítica. Devuelve `enabled`, contadores agregados de runs/fallos/llamadas,
+tokens y coste estimado, latencia P95 y `lastRunAt`. **No incluye** prompts,
+objetivos, argumentos de herramientas, texto del modelo, IDs de sesión/usuario
+ni IP. Los datos por conversación/run están en `/conversations/:id/metrics` y
+`/runs/:runId/metrics`, que sí exigen sesión y verificación de propiedad.
+Con `METRICS_ENABLED=false` la respuesta es un snapshot vacío (`enabled: false`).
 
 ## Errores
 

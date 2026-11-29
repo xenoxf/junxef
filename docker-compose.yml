@@ -6,12 +6,19 @@ services:
     environment:
       PORT: 3001
       NODE_ENV: production
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Detrás de nginx: la IP del cliente viene de X-Forwarded-For.
+      TRUST_PROXY: 1
+      # Producción: cookies Secure. Para probar por HTTP plano, override
+      # COOKIE_SECURE=false en el entorno (nunca en un despliegue público).
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
       DATABASE_URL: ${DATABASE_URL:-postgresql://junxef:junxef@postgres:5432/junxef}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
-      JINA_READER: ${JINA_READER:-on}
+      # Política por defecto: una sola API externa (OpenRouter). Jina es opt-in.
+      JINA_READER: ${JINA_READER:-off}
+      RESET_SECRET: ${RESET_SECRET:-}
       PIPER_BINARY: ${PIPER_BINARY:-piper}
       PIPER_MODEL: ${PIPER_MODEL:-}
       FORCED_ALIGNMENT: ${FORCED_ALIGNMENT:-off}
@@ -21,15 +28,22 @@ services:
     ports:
       - "3001:3001"
     volumes:
-      - piper-voices:/voices
-      - mms-cache:/root/.cache/mms-forced-align
+      - piper-voices:/voices:ro
+      # USER node: la caché de MMS debe estar bajo /home/node, no /root.
+      - mms-cache:/home/node/.cache/mms-forced-align
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3001/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     depends_on:
       redis:
         condition: service_healthy
       postgres:
         condition: service_healthy
       searxng:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
 
   front:
@@ -37,23 +51,40 @@ services:
       context: .
       dockerfile: front/Dockerfile
     ports:
-      - "8080:80"
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     depends_on:
-      - back
+      back:
+        condition: service_healthy
     restart: unless-stopped
 
   searxng:
-    image: searxng/searxng:latest
+    # Tag con fecha + digest: nunca :latest en producción.
+    image: searxng/searxng:2026.11.23-a7163d091@sha256:a7fc607aa6723f5a8982105bcc5ffba4d1b9fc7c6922a31a88d6e4cba49ef12a
     environment:
-      SEARXNG_SECRET: ${SEARXNG_SECRET:-junxef-cambia-este-secreto}
+      # Obligatorio: SearXNG se niega a arrancar con secretos débiles y
+      # sobreescribe server.secret_key con esta variable. Genera uno con
+      # `openssl rand -hex 32` y guárdalo en .env (nunca en git).
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?Define SEARXNG_SECRET en .env (openssl rand -hex 32)}
     volumes:
       - ./docker/searxng/settings.yml:/etc/searxng/settings.yml:ro
     ports:
       - "127.0.0.1:8888:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
@@ -65,7 +96,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-junxef}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-junxef}

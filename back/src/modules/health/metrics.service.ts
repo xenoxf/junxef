@@ -67,6 +67,11 @@ const roundCost = (value: number): number => Number(value.toFixed(COST_PRECISION
  * Process-local, in-memory metrics. Deliberately content-free: only IDs,
  * counters, latencies and an estimated cost derived from token usage.
  * This is a best-effort observability layer; restarts reset the counters.
+ *
+ * `snapshot()` alimenta GET /health/metrics, que es público por diseño: no
+ * incluye prompts, goals, tool arguments, texto del modelo ni identificadores
+ * de sesión/usuario. Si en el futuro se añade cualquier dato por run, debe
+ * moverse a un endpoint autenticado (como /conversations/:id/metrics).
  */
 @Injectable()
 export class MetricsService {

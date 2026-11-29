@@ -65,7 +65,7 @@ Detalle completo en [arquitectura.md](arquitectura.md) y contratos HTTP en [api.
 | **Mundo event-sourced** | Complejidad de revisiones y conflictos (409) a cambio de rebobinado, ramas y auditoría de lo que hizo el agente. |
 | **37 herramientas con *progressive disclosure*** | El modelo solo ve las herramientas de su fase (`planning`, `storyboard`, `building`, `narrating`, `reviewing`), lo que reduce errores y coste. |
 | **Un solo proveedor de IA y solo modelos gratuitos** | Cuota diaria limitada; se mitigó con Free Models Router, 3 intentos por modelo con jitter, compactación del historial y un servidor falso para tests. |
-| **Voz en el navegador** | Web Speech es menos expresivo que un TTS cloud, pero elimina proveedores externos, coste y latencia de red. Kokoro queda como mejora. |
+| **Voz local** | Piper en servidor y en navegador (WASM) con Web Speech como último fallback: elimina proveedores externos, coste y latencia de red. El alineador MMS opcional tiene licencia no comercial (ver [NOTICE](../NOTICE)). |
 | **Invitado con trabajo reclamable** | Complejidad extra en la verificación de propiedad (`authOwnerId`) a cambio de cero fricción en el primer uso. |
 | **Deltas reconstruidos desde el servidor** | El front no aplica operaciones localmente: ante `world_delta` vuelve a pedir el mundo. Más requests, pero una sola fuente de verdad y protección frente a streams reanudados. |
 
@@ -88,8 +88,8 @@ Detalle completo en [arquitectura.md](arquitectura.md) y contratos HTTP en [api.
 
 - La cuota de modelos gratuitos puede agotarse; el error se informa, pero la experiencia se degrada.
 - Web Speech no puede hacer *seek*: si el usuario salta tarde en la lección, la voz puede quedar silenciosa.
-- El adaptador PixiJS existe pero la app hoy siempre usa el stage SVG; Kokoro no está implementado.
+- El adaptador PixiJS **está activo**: se conmuta por `world.renderer` (`scene.renderer`); SVG sigue siendo el default. Kokoro no está implementado (Piper sí).
 - Sin `REDIS_URL`, el estado vive en memoria (apto solo para desarrollo).
-- Queda limpiar las variables de configuración TTS históricas y ampliar la cobertura E2E y las pruebas de carga.
+- Las variables TTS históricas ya no están en `.env.example`; queda ampliar la cobertura E2E y ejecutar/validar pruebas de carga (`scripts/load-test.mjs`).
 
 Ver [visión.md](vision.md) para la utopía y [estado-actual.md](estado-actual.md) para el inventario exacto.

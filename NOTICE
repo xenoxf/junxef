@@ -1,0 +1,78 @@
+NOTICE — junxef
+================
+
+Fecha: 2026-11-29
+
+Este archivo acompaña siempre al código de junxef. El código fuente y la
+documentación de este repositorio se publican bajo la licencia MIT (LICENSE).
+Los modelos, pesos y datos de voz que la aplicación descarga o utiliza en
+tiempo de ejecución NO están incluidos en esa licencia y conservan sus propias
+condiciones. Si redistribuye una imagen, un contenedor o un paquete que incluya
+estos assets, debe incluir también este NOTICE y cumplir las licencias
+indicadas.
+
+1) Alineación forzada MMS (karaoke palabra por palabra)
+------------------------------------------------------
+
+Cuando FORCED_ALIGNMENT=on, el backend usa el paquete `mms-forced-align`
+(código MIT) que descarga y cachea los pesos ONNX del alineador:
+
+  * Modelo ONNX: onnx-community/mms-300m-1130-forced-aligner-ONNX
+    https://huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX
+  * Modelo de origen: MahmoudAshraf/mms-300m-1130-forced-aligner
+    https://huggingface.co/MahmoudAshraf/mms-300m-1130-forced-aligner
+  * Modelo acústico base: Meta AI, Massively Multilingual Speech (MMS)
+    https://ai.meta.com/blog/multilingual-model-speech-recognition/
+    https://arxiv.org/abs/2305.13516
+
+  Licencia de los PESOS: Creative Commons Attribution-NonCommercial 4.0
+  International (CC BY-NC 4.0)
+  https://creativecommons.org/licenses/by-nc/4.0/
+
+  Uso comercial: NO permitido sin una licencia separada de los titulares de
+  los derechos. La función está desactivada por defecto (FORCED_ALIGNMENT=off)
+  y los pesos no se versionan en git: se descargan a una caché local la primera
+  vez que se activa. Antes de habilitarla en un despliegue comercial, negocia
+  una licencia o sustituye el alineador por uno con licencia compatible.
+
+2) Voces Piper (síntesis local)
+-------------------------------
+
+Las voces opcionales se descargan de rhasspy/piper-voices:
+
+  * Repositorio de voces: https://huggingface.co/rhasspy/piper-voices
+  * Proyecto Piper (código): https://github.com/rhasspy/piper — MIT
+  * Voz por defecto del script: es_ES-sharvard-medium
+    https://huggingface.co/rhasspy/piper-voices/tree/main/es/es_ES/sharvard/medium
+
+  La licencia del CÓDIGO del repositorio de voces es MIT, pero cada voz declara
+  en su MODEL_CARD la licencia de su DATASET. Para es_ES-sharvard-medium:
+
+  * Dataset: Sharvard speech corpus, University of Edinburgh
+    https://datashare.ed.ac.uk/handle/10283/574
+  * Licencia del DATASET: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+    https://creativecommons.org/licenses/by/3.0/
+  * Artículo: https://www.tandfonline.com/doi/abs/10.3109/14992027.2014.907507
+
+  Atribución requerida: "Sharvard speech corpus, University of Edinburgh,
+  CC BY 3.0", además de "Piper voices, rhasspy/piper-voices, MIT".
+
+  Otras voces pueden tener datasets con licencias distintas (y algunas no
+  permiten redistribución). Consulta siempre el MODEL_CARD de la voz concreta
+  antes de distribuirla. Las voces NO se incluyen en este repositorio: se
+  descargan con `pnpm voices` y se montan como volumen (`piper-voices`).
+
+3) Otros componentes
+--------------------
+
+  * PixiJS (render opcional): https://pixijs.com/ — MIT.
+  * mms-forced-align (decodificador CTC en TS):
+    https://github.com/arham-sayyed/mms-forced-align — MIT (el código; los
+    pesos que carga son CC BY-NC 4.0, ver sección 1).
+  * Los servicios externos (OpenRouter, SearXNG auto-hosteado y, de forma
+    opcional, Jina Reader) son dependencias de red; no se redistribuyen con
+    este proyecto y tienen sus propios términos de uso.
+
+La ausencia de una licencia comercial para los pesos MMS y para determinados
+datasets de voz es el principal riesgo legal del producto. Resume y mitiga
+este riesgo en README.md antes de cualquier despliegue comercial.

@@ -15,13 +15,15 @@ Este directorio contiene la documentación del proyecto, pensada tanto para quie
 | **[decisiones.md](decisiones.md)** | ADRs: por qué se eligió cada camino (y qué decisiones se descartaron). |
 | **[estado-actual.md](estado-actual.md)** | Qué está implementado hoy, qué es deuda y qué queda pendiente. |
 | **[desarrollo.md](desarrollo.md)** | Cómo arrancar, configurar, probar y desplegar. |
+| **[audit-report.md](../docs/quality/audit-report.md)** | Auditorías de calidad y seguridad (histórico y estado actual). |
+| **[production-readiness.md](../docs/quality/production-readiness.md)** | Plan de producción: migraciones, backups, observabilidad, feature flags y carga. |
 
 ## Resumen ejecutivo
 
 - **Producto.** No hay videos pregrabados ni lógica por dominio: el agente crea y manipula una escena mientras narra. El conocimiento vive en el modelo y en un catálogo de 27 componentes.
 - **Arquitectura.** Monorepo TypeScript: `front` (React + Zustand + GSAP), `back` (NestJS hexagonal), `shared` (contratos Zod). Comunicación por REST, SSE reanudable y WebSocket.
 - **Núcleo.** `World Runtime` event-sourced con revisiones atómicas, 37 herramientas tipadas con *progressive disclosure* por fases y un reloj único que sincroniza animación, cámara y voz.
-- **Restricciones de producto.** OpenRouter es la única API externa y solo con modelos gratuitos; la voz se sintetiza en el navegador; la app entra como invitado y permite reclamar el trabajo al crear cuenta.
+- **Restricciones de producto.** OpenRouter es el único proveedor de IA por API y solo con modelos gratuitos; SearXNG es self-hosted y Jina/Exa son opt-in (`JINA_READER=off` por defecto); la voz es local (Piper/Web Speech); la app entra como invitado y permite reclamar el trabajo al crear cuenta.
 - **Calidad.** CI con lint, audit, build, typecheck, tests unitarios + eval del agente y E2E con Playwright usando un agente mock determinista.
 
 ## Arranque rápido
@@ -32,7 +34,7 @@ cp .env.example .env      # opcional: sin key se usa el agente local
 pnpm dev                  # front :5173 · back :3001
 ```
 
-También: `docker compose up --build` (front :8080, back :3001, Redis con AOF).
+También: definir `SEARXNG_SECRET` en `.env` y `docker compose up --build` (front :8080, back :3001, Redis con AOF, SearXNG self-hosted).
 
 ## Convención de este directorio
 

@@ -62,20 +62,27 @@ Variables importantes:
 | Variable | Default | Uso |
 |---|---|---|
 | `PORT` / `API_PREFIX` | `3001` / `/api/v1` | Servidor HTTP. |
-| `CORS_ORIGIN` | `http://localhost:5173` | Origen permitido en desarrollo. |
-| `OPENROUTER_API_KEY` | vacía | Única API externa del producto. Vacía ⇒ agente mock. |
+| `CORS_ORIGIN` | `http://localhost:5173` | Origen permitido en desarrollo (`http://localhost:8080` en Docker). |
+| `TRUST_PROXY` | `0` | Solo `1` detrás de un proxy de confianza (nginx en Docker); con `0` se ignora `X-Forwarded-For`. |
+| `OPENROUTER_API_KEY` | vacía | Único proveedor de IA por API. Vacía ⇒ agente mock. SearXNG es self-hosted; Jina/Exa son opt-in. |
 | `PLANNING_MODEL`, `BUILDING_MODEL`, `REVIEW_MODEL` | `openrouter/free` | Modelos por fase. Solo se aceptan `openrouter/free` o IDs que terminen en `:free`. |
 | `FALLBACK_MODELS` | 2–3 modelos `:free` | Rotación ante 408/429/5xx con 3 intentos por modelo (2 reintentos). |
 | `REDIS_URL` | vacío | Sin él, eventos y caché viven en memoria (solo desarrollo). |
 | `DATABASE_URL` | vacío | PostgreSQL opcional; la app funciona sin SQL. |
-| `SESSION_TTL_SECONDS` | `86400` en `.env.example` | Alimenta la configuración general y la de auth. **Ojo:** copiar el ejemplo deja las sesiones de usuario en 1 día, aunque la documentación hable de 30 días; hay que elevarla a `2592000` para el comportamiento descrito. |
+| `SESSION_TTL_SECONDS` | `2592000` (30 días) | Sesiones de usuario, con TTL deslizante. `ANON_SESSION_TTL_SECONDS` = `604800` (7 días) para invitados. |
 | `COOKIE_SECURE` | `false` | `true` en producción (cookies `httpOnly`, `SameSite=Lax`). |
 | `PASSWORD_MIN_LENGTH` | `12` | Política de contraseñas. |
 | `SMTP_URL`, `MAIL_FROM` | vacío / `no-reply@junxef.local` | Correo de recuperación. |
 | `AUTH_DEV_RESET_CODE` | `false` | Devuelve el código OTP en la respuesta; **nunca** en producción. |
 | `RESET_SECRET` | vacío | Fija el secreto de códigos para que sobrevivan a reinicios/réplicas. |
+| `SEARXNG_URL` / `SEARXNG_SECRET` | vacío / obligatorio en Docker | Buscador self-hosted. El secreto se inyecta por entorno; nunca se versiona. |
+| `JINA_READER` | `off` | Opt-in: `on` añade un segundo proveedor externo (r.jina.ai) para leer páginas. |
+| `PIPER_BINARY` / `PIPER_MODEL` | `piper` / vacío | Voz local en servidor; sin modelo se usa Web Speech. |
+| `FORCED_ALIGNMENT` | `off` | Alineador MMS (pesos CC BY-NC 4.0, ver [NOTICE](../NOTICE)). |
 
-> Las variables `ELEVENLABS_*` y `CARTESIA_*` siguen presentes en `.env.example`, `configuration.ts` y `docker-compose.yml` por historia, pero **ya no se usan**: el adaptador TTS del backend es `LocalOnlyTts` y la voz se sintetiza en el navegador.
+No quedan variables `ELEVENLABS_*` ni `CARTESIA_*` en `.env.example`: se
+eliminaron los adaptadores TTS externos. Hoy el backend usa `LocalOnlyTts` o
+`PiperTtsAdapter`, siempre en local.
 
 ## Pruebas
 
@@ -94,6 +101,14 @@ TEST_API=http://127.0.0.1:3002/api/v1 pnpm test:llm
 
 Nota: varios providers gratuitos rechazan nombres de herramientas con punto. El adaptador convierte `plan.write` → `plan_write` al enviar y vuelve a `plan.write` al recibir; el registro acepta ambas formas.
 
+**Prueba de carga (herramienta manual, no gate de CI):**
+`node scripts/load-test.mjs` lanza N usuarios virtuales (sesión de invitado +
+conversación + `POST /messages` + SSE hasta `done`) y muestra p50/p95/max de
+latencia y fallos. Sin dependencias nuevas, solo `fetch`. El rate limit es por
+IP: con `USERS` alto pueden aparecer 429. Ejecutar contra un despliegue dedicado
+y registrar los resultados según el
+[plan de producción](../docs/quality/production-readiness.md).
+
 ## CI
 
 `.github/workflows/ci.yml` se ejecuta en push y PR a `main`: checkout → Node 24 → corepack → `pnpm install --frozen-lockfile` → lint → `pnpm audit --audit-level=moderate` → build → typecheck → tests unitarios + eval → instalación de Chromium → E2E.
@@ -103,6 +118,7 @@ La auditoría de calidad registró 0 vulnerabilidades, 40 tests (32 back, 6 shar
 ## Operación
 
 - `front/nginx.conf` añade cabeceras de seguridad (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, CSP) y desactiva el buffering para `/api/` para que SSE llegue sin retraso; `/ws/`, para el audio.
-- CSP permite `'unsafe-inline'` únicamente por el script de tema de `index.html` (lee `localStorage` antes del render para evitar parpadeo).
-- No hay analítica ni logs de contenido en producción. En desarrollo, `features/debug/log.ts` (`logDev`) sí imprime prompts y eventos; está condicionado a `import.meta.env.DEV`.
-- Para desplegar: `docker compose up --build` con `COOKIE_SECURE=true` y un `RESET_SECRET` estable.
+- `script-src` no permite `'unsafe-inline'`: el script de tema de `index.html` se autoriza por hash SHA-256 (lee `localStorage` antes del render, sin parpadeo). Si se edita ese script, hay que recalcular el hash en `front/nginx.conf`.
+- No hay analítica ni logs de contenido en producción. En desarrollo, `features/debug/log.ts` (`logDev`) sí imprime prompts y eventos; está condicionado a `import.meta.env.DEV`. `GET /health/metrics` es público, pero solo contadores agregados sin datos sensibles.
+- Para desplegar: definir `SEARXNG_SECRET` (`openssl rand -hex 32`), `RESET_SECRET` estable y `COOKIE_SECURE=true` (default de Compose); luego `docker compose up --build`. Detalle en el [plan de producción](../docs/quality/production-readiness.md).
+- Licencias de modelos/voces: ver [NOTICE](../NOTICE) antes de redistribuir o usar comercialmente.
