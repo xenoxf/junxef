@@ -1,10 +1,11 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { RealtimeEvent } from "@junxef/shared";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
 import { WorldRuntime } from "../world/world-runtime";
 import { AgentRunner, type RunResult } from "./agent-runner";
 import { ConversationStore, type ConversationRecord } from "../../infrastructure/postgres/conversation-store.js";
+import type { MetricsService, RunMetricsRecord } from "../health/metrics.service";
 
 export type Conversation = ConversationRecord;
 
@@ -15,6 +16,7 @@ export class AgentService {
     private readonly runtime: WorldRuntime,
     private readonly runner: AgentRunner,
     private readonly store: ConversationStore,
+    @Optional() private readonly metrics?: MetricsService,
   ) {}
 
   async create(sessionId: string, userId: string, title?: string): Promise<Conversation> {
@@ -47,6 +49,7 @@ export class AgentService {
     const raw = await this.cache.get(`conversations:user:${userId}`);
     const ids = raw ? (JSON.parse(raw) as string[]) : [];
     const conversations = await Promise.all(ids.map((id) => this.cache.get(`conversation:${id}`)));
+    const query = options.query?.trim().toLowerCase();
     return conversations
       .filter((value): value is string => Boolean(value))
       .flatMap((value) => {
@@ -56,6 +59,14 @@ export class AgentService {
           return [];
         }
       })
+      // Mirror ConversationStore.list filters for the Redis/memory fallback.
+      .filter((conversation) => options.includeArchived || conversation.archived !== true)
+      .filter((conversation) =>
+        !query ||
+        [conversation.title, conversation.lastGoal].some(
+          (field) => typeof field === "string" && field.toLowerCase().includes(query),
+        ),
+      )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
@@ -209,6 +220,19 @@ export class AgentService {
   async events(runId: string): Promise<RealtimeEvent[]> {
     const raw = await this.cache.get(`run-events:${runId}`);
     return raw ? (JSON.parse(raw) as RealtimeEvent[]) : [];
+  }
+
+  /**
+   * Last cost/latency summary recorded by the runner for a conversation.
+   * Returns null when metrics are disabled or no run has finished yet.
+   * Ready to be exposed by a future GET /runs/:runId/metrics controller.
+   */
+  metricsFor(conversationId: string): RunMetricsRecord | null {
+    return this.metrics?.metricsFor(conversationId) ?? null;
+  }
+
+  metricsForRun(runId: string): RunMetricsRecord | null {
+    return this.metrics?.metricsForRun(runId) ?? null;
   }
 
   async cancel(runId: string, userId: string): Promise<boolean> {

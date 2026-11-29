@@ -31,11 +31,27 @@ cp .env.example .env      # opcional: sin keys corre el agente local mock
 pnpm dev                  # front :5173 · back :3001
 ```
 
-Con Docker:
+Con Docker (incluye Postgres, Redis y SearXNG; arranque listo para producción local):
 
 ```bash
 docker compose up --build
-# front http://localhost:8080 · back http://localhost:3001
+# front http://localhost:8080 · back http://localhost:3001 · SearXNG http://127.0.0.1:8888
+```
+
+La app funciona sin claves (agente mock + Web Speech). Para TTS local con Piper, descarga una voz gratuita una sola vez y configura la ruta:
+
+```bash
+pnpm voices                      # es_ES-sharvard-medium en ./voices (MIT repo; dataset CC BY 3.0)
+PIPER_MODEL=./voices/es_ES-sharvard-medium.onnx pnpm dev
+```
+
+En Docker, monta `./voices` en el volumen `piper-voices` y pasa `PIPER_MODEL=/voices/...`.
+
+Verificación completa antes de publicar:
+
+```bash
+pnpm verify           # build + typecheck + lint + unit + e2e
+pnpm test:eval        # rúbrica LLM (backend en marcha; TEST_API para el fake)
 ```
 
 ## Scripts
@@ -46,6 +62,11 @@ docker compose up --build
 | `pnpm typecheck` | chequeo estricto de tipos |
 | `pnpm test` | tests unitarios + eval harness |
 | `pnpm --filter @junxef/back eval` | solo el dataset golden del agente |
+| `pnpm test:eval` | eval con LLM real/fake y rúbrica de 100 puntos |
+| `pnpm test:e2e` | flujo completo en Playwright |
+| `pnpm voices` | descarga una voz Piper gratuita |
+| `pnpm verify` | todos los gates de calidad en orden |
+| `pnpm foundry ...` | control de misiones con agentes de OpenCode |
 
 ## Configuración
 

@@ -31,6 +31,20 @@ test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Reproducir lección" })).toBeVisible();
   await page.getByRole("button", { name: "Reproducir lección" }).click();
 
+  // New v1 flows: transcript, repeat, local voice and ChatGPT-style session actions.
+  await expect(page.locator(".lesson-transcript")).toBeVisible();
+  await page.getByRole("button", { name: "Repetir la explicación desde aquí" }).click();
+  await page.getByRole("button", { name: "Activar voz local Piper" }).click();
+  await expect(page.getByRole("button", { name: "Desactivar voz local Piper" })).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept("Lección renombrada"));
+  await page.getByRole("button", { name: "Renombrar lección" }).first().click();
+  await expect(page.locator(".lesson-list")).toContainText("Lección renombrada");
+  await page.getByRole("button", { name: "Archivar lección" }).first().click();
+  await expect(page.locator(".lesson-list")).not.toContainText("Lección renombrada");
+  await page.getByRole("button", { name: "Ver archivadas" }).click();
+  await expect(page.locator(".lesson-list")).toContainText("Lección renombrada");
+  await page.getByRole("button", { name: "Ocultar archivadas" }).click();
+
   // Scene entities are selectable and can be sent back to the agent for explanation.
   await page.locator(".canvas-stage svg [data-entity]").first().click({ force: true });
   await expect(page.locator(".selection-bar")).toBeVisible();

@@ -28,7 +28,12 @@ export class SnapshotCoordinator {
     timeoutMs: number,
   ): Promise<WorldSnapshot | null> {
     const recent = this.recent.get(runId);
-    if (recent && recent.expiresAt > Date.now() && recent.snapshot.worldId === worldId) {
+    if (
+      recent &&
+      recent.expiresAt > Date.now() &&
+      recent.snapshot.worldId === worldId &&
+      recent.snapshot.revision >= revision
+    ) {
       this.recent.delete(runId);
       return Promise.resolve(recent.snapshot);
     }
@@ -58,8 +63,12 @@ export class SnapshotCoordinator {
     const index = list.findIndex(
       (entry) => entry.worldId === snapshot.worldId && snapshot.revision >= entry.revision,
     );
-    const entry = index >= 0 ? list.splice(index, 1)[0] : list.shift();
-    if (!entry) return false;
+    if (index < 0) {
+      // Un snapshot de otro mundo/revisión no debe resolver un waiter ajeno.
+      this.recent.set(runId, { snapshot, expiresAt: Date.now() + 30_000 });
+      return false;
+    }
+    const entry = list.splice(index, 1)[0]!;
     clearTimeout(entry.timer);
     if (list.length === 0) this.pending.delete(runId);
     entry.resolve(snapshot);

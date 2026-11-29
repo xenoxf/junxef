@@ -17,6 +17,7 @@ import { ToolRegistry } from "../tools/tool-registry";
 import { ComponentRegistry } from "../components/component-registry";
 import { NarrationService } from "../narration/narration.service";
 import type { ToolContext } from "../tools/tool-context";
+import type { MetricsService } from "../health/metrics.service";
 
 const PHASE_ORDER: AgentMode[] = ["planning", "storyboard", "building", "narrating", "reviewing"];
 const NEXT_PHASE: Record<AgentMode, AgentMode | "done"> = {
@@ -228,11 +229,19 @@ export class AgentRunner {
     private readonly components: ComponentRegistry,
     private readonly narration: NarrationService,
     @Optional() private readonly snapshots?: SnapshotCoordinator,
+    @Optional() private readonly metrics?: MetricsService,
   ) {}
 
   async run(input: RunInput): Promise<RunResult> {
+    const startedAt = Date.now();
     const runId = input.runId ?? `run_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
     const createdAt = new Date().toISOString();
+    let steps = 0;
+    let toolCalls = 0;
+    let llmCalls = 0;
+    let promptTokens = 0;
+    let completionTokens = 0;
+    const toolsUsed = new Set<string>();
     let currentWorld = await this.runtime.require(input.worldId);
     let currentWorldId = input.worldId;
     let phase: AgentMode = "planning";
@@ -277,6 +286,7 @@ export class AgentRunner {
     })) satisfies LlmMessage[];
 
     for (let step = 0; step < MAX_STEPS && !done; step++) {
+      steps++;
       if (await this.isCancelled(runId)) {
         cancelled = true;
         break;
@@ -306,6 +316,12 @@ export class AgentRunner {
         break;
       }
 
+      llmCalls++;
+      if (response.usage) {
+        promptTokens += Number.isFinite(response.usage.promptTokens) ? response.usage.promptTokens : 0;
+        completionTokens += Number.isFinite(response.usage.completionTokens) ? response.usage.completionTokens : 0;
+      }
+
       loopMessages.push(response.rawAssistantMessage);
       if (response.text) emit({ type: "text", runId, delta: response.text });
 
@@ -333,6 +349,9 @@ export class AgentRunner {
       let transition: AgentMode | "done" | null = null;
 
       for (const call of response.toolCalls) {
+        // Only tool names are kept for metrics; args and results stay out.
+        toolCalls++;
+        toolsUsed.add(call.name);
         if (call.name === "world.screenshot") screenshots++;
         if (screenshots > MAX_SCREENSHOTS) {
           loopMessages.push({
@@ -512,6 +531,28 @@ export class AgentRunner {
     if (stepLimitReached) {
       logRunError(runId, "límite de pasos alcanzado");
     }
+
+    // Final metrics "event": recorded in MetricsService memory only. It is
+    // intentionally NOT emitted through `emit`, so the SSE client and the
+    // cached event list keep the existing RealtimeEvent contract unchanged.
+    // Only IDs, counters, latencies and token usage cross this boundary.
+    this.metrics?.recordRun({
+      runId,
+      conversationId: input.conversationId,
+      worldId: currentWorldId,
+      at: new Date().toISOString(),
+      durationMs: Date.now() - startedAt,
+      steps,
+      toolCalls,
+      toolsUsed: [...toolsUsed],
+      llmCalls,
+      promptTokens,
+      completionTokens,
+      totalTokens: promptTokens + completionTokens,
+      failed,
+      cancelled,
+      stepLimitReached,
+    });
 
     await this.cache.set(`run-events:${runId}`, JSON.stringify(events), 3600);
     return {

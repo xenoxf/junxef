@@ -19,6 +19,10 @@ export interface AppConfig {
     cartesiaVoiceId: string;
   };
   corsOrigin: string;
+  metrics: {
+    enabled: boolean;
+    costPerMillionTokens: number;
+  };
   auth: {
     cookieSecure: boolean;
     sessionTtlSeconds: number;
@@ -58,6 +62,11 @@ export default (): AppConfig => ({
     cartesiaVoiceId: process.env.CARTESIA_VOICE_ID ?? "694f9389-aac1-45b6-b726-9d9369183238",
   },
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
+  metrics: {
+    enabled: process.env.METRICS_ENABLED !== "false",
+    // Credits per 1M tokens; 0 (default) for free models.
+    costPerMillionTokens: Number(process.env.COST_PER_MILLION_TOKENS ?? 0),
+  },
   auth: {
     cookieSecure: process.env.COOKIE_SECURE === "true",
     sessionTtlSeconds: Number(process.env.SESSION_TTL_SECONDS ?? 30 * 24 * 60 * 60),

@@ -33,7 +33,17 @@ export class NarrationGateway implements OnGatewayConnection, OnGatewayDisconnec
     const raw = await this.cache.get(`stream-token:${payload.token}`);
     if (!raw) return { event: "error", data: { code: "INVALID_TOKEN" } };
     try {
-      const claim = JSON.parse(raw) as { runId: string; expiresAt: number };
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return { event: "error", data: { code: "INVALID_TOKEN" } };
+      const claim = parsed as Record<string, unknown>;
+      if (
+        typeof claim.runId !== "string" ||
+        claim.runId.length === 0 ||
+        typeof claim.expiresAt !== "number" ||
+        !Number.isFinite(claim.expiresAt)
+      ) {
+        return { event: "error", data: { code: "INVALID_TOKEN" } };
+      }
       if (claim.expiresAt <= Date.now()) return { event: "error", data: { code: "EXPIRED_TOKEN" } };
       // One-time token: a leaked token cannot eavesdrop for the whole TTL.
       await this.cache.del(`stream-token:${payload.token}`);

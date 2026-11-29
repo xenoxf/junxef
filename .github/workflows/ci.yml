@@ -28,6 +28,15 @@ jobs:
         run: pnpm typecheck
       - name: Test (unit + agent eval harness)
         run: pnpm test
+      - name: LLM eval with fake OpenRouter (no quota, rubric 100)
+        run: |
+          node scripts/fake-openrouter.mjs & echo $! > /tmp/fake-or.pid
+          TEST_API=http://127.0.0.1:4100/api/v1 PORT=3002 \
+            OPENROUTER_BASE_URL=http://127.0.0.1:4100/api/v1 OPENROUTER_API_KEY=fake \
+            node back/dist/main.js & echo $! > /tmp/back.pid
+          sleep 4
+          TEST_API=http://127.0.0.1:3002/api/v1 node scripts/eval-llm.mjs
+          kill "$(cat /tmp/back.pid)" "$(cat /tmp/fake-or.pid)" || true
       - name: Install Playwright browser
         run: pnpm exec playwright install --with-deps chromium
       - name: E2E (landing → registro → lección)

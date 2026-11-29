@@ -7,22 +7,30 @@ services:
       PORT: 3001
       NODE_ENV: production
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://junxef:junxef@postgres:5432/junxef}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
-      CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
       SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
       JINA_READER: ${JINA_READER:-on}
       PIPER_BINARY: ${PIPER_BINARY:-piper}
       PIPER_MODEL: ${PIPER_MODEL:-}
       FORCED_ALIGNMENT: ${FORCED_ALIGNMENT:-off}
       FORCED_ALIGNMENT_QUANTIZED: ${FORCED_ALIGNMENT_QUANTIZED:-true}
+      METRICS_ENABLED: ${METRICS_ENABLED:-true}
+      COST_PER_MILLION_TOKENS: ${COST_PER_MILLION_TOKENS:-0}
     ports:
       - "3001:3001"
+    volumes:
+      - piper-voices:/voices
+      - mms-cache:/root/.cache/mms-forced-align
     depends_on:
-      - redis
-      - searxng
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+    restart: unless-stopped
 
   front:
     build:
@@ -32,6 +40,7 @@ services:
       - "8080:80"
     depends_on:
       - back
+    restart: unless-stopped
 
   searxng:
     image: searxng/searxng:latest
@@ -40,13 +49,38 @@ services:
     volumes:
       - ./docker/searxng/settings.yml:/etc/searxng/settings.yml:ro
     ports:
-      - "8888:8080"
+      - "127.0.0.1:8888:8080"
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-junxef}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-junxef}
+      POSTGRES_DB: ${POSTGRES_DB:-junxef}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-junxef}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
 volumes:
   redis-data:
+  postgres-data:
+  piper-voices:
+  mms-cache:

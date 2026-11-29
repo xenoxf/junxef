@@ -14,6 +14,7 @@ Registro de las decisiones que explican **por qué el código es así**. Incluye
 | ADR-008 | Entrada app-first en modo invitado | Aceptada |
 | ADR-009 | OpenRouter como única API externa, solo modelos gratuitos | **Supersedida** por ADR-010 |
 | ADR-010 | Poderes enchufables (web, matemáticas, Piper) y Foundry de desarrollo | Aceptada |
+| ADR-011 | Checklist de v1 de mercado (gates, observabilidad, arranque) | Aceptada |
 
 ---
 

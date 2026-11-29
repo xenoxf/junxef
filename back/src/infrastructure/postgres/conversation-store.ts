@@ -64,8 +64,7 @@ export class ConversationStore implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     if (!this.enabled) return;
-    try {
-      await this.db.query(`
+    const schema = `
         CREATE TABLE IF NOT EXISTS conversations (
           id TEXT PRIMARY KEY,
           session_id TEXT NOT NULL,
@@ -86,11 +85,17 @@ export class ConversationStore implements OnModuleInit {
           created_at TIMESTAMPTZ NOT NULL
         );
         CREATE INDEX IF NOT EXISTS messages_conversation_idx ON messages (conversation_id, created_at);
-      `);
-      this.ready = true;
-    } catch {
-      this.ready = false;
+      `;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      try {
+        await this.db.query(schema);
+        this.ready = true;
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+      }
     }
+    this.ready = false;
   }
 
   async upsert(conversation: ConversationRecord): Promise<void> {

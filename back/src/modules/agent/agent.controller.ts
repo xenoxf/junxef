@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Query, Req } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/auth.guard";
 import { AgentService } from "./agent.service";
+import type { RunMetricsRecord } from "../health/metrics.service";
 
 @Controller()
 export class AgentController {
@@ -78,6 +79,27 @@ export class AgentController {
     if (conversation.userId !== request.authOwnerId) {
       throw new ForbiddenException("No tienes acceso a esa conversación");
     }
+  }
+
+  @Get("conversations/:id/metrics")
+  async conversationMetrics(
+    @Param("id") id: string,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<RunMetricsRecord | null> {
+    await this.assertOwnership(id, request);
+    return this.service.metricsFor(id);
+  }
+
+  @Get("runs/:runId/metrics")
+  async runMetrics(
+    @Param("runId") runId: string,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<RunMetricsRecord | null> {
+    const owner = await this.service.ownerOfRun(runId);
+    if (!owner || owner !== request.authOwnerId) {
+      throw new ForbiddenException("No tienes acceso a ese run");
+    }
+    return this.service.metricsForRun(runId);
   }
 
   @Get("runs/:runId/events")
