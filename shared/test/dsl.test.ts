@@ -16,7 +16,7 @@ describe("shared DSL", () => {
   });
 
   it("exposes a complete, unique tool catalog without the automatic commit stub", () => {
-    expect(TOOL_NAMES).toHaveLength(35);
+    expect(TOOL_NAMES).toHaveLength(37);
     expect(new Set(TOOL_NAMES).size).toBe(TOOL_NAMES.length);
     expect(TOOL_NAMES).not.toContain("world.commit");
     expect(TOOL_NAMES).toContain("world.branch");

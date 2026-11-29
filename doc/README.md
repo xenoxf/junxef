@@ -20,7 +20,7 @@ Este directorio contiene la documentación del proyecto, pensada tanto para quie
 
 - **Producto.** No hay videos pregrabados ni lógica por dominio: el agente crea y manipula una escena mientras narra. El conocimiento vive en el modelo y en un catálogo de 27 componentes.
 - **Arquitectura.** Monorepo TypeScript: `front` (React + Zustand + GSAP), `back` (NestJS hexagonal), `shared` (contratos Zod). Comunicación por REST, SSE reanudable y WebSocket.
-- **Núcleo.** `World Runtime` event-sourced con revisiones atómicas, 35 herramientas tipadas con *progressive disclosure* por fases y un reloj único que sincroniza animación, cámara y voz.
+- **Núcleo.** `World Runtime` event-sourced con revisiones atómicas, 37 herramientas tipadas con *progressive disclosure* por fases y un reloj único que sincroniza animación, cámara y voz.
 - **Restricciones de producto.** OpenRouter es la única API externa y solo con modelos gratuitos; la voz se sintetiza en el navegador; la app entra como invitado y permite reclamar el trabajo al crear cuenta.
 - **Calidad.** CI con lint, audit, build, typecheck, tests unitarios + eval del agente y E2E con Playwright usando un agente mock determinista.
 

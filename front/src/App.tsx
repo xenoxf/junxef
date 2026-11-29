@@ -59,6 +59,9 @@ export function App() {
   const [playing, setPlaying] = useState(false);
   const stageHost = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage | null>(null);
+  const stageKind = useRef<"svg" | "pixi">("svg");
+  const tickUnsub = useRef<(() => void) | null>(null);
+  const mountStageRef = useRef<(kind: "svg" | "pixi") => Promise<void>>(async () => undefined);
   const scheduler = useRef<AudioScheduler | null>(null);
   const streamClose = useRef<(() => void) | null>(null);
   const eventCursor = useRef<string | undefined>(undefined);
@@ -240,14 +243,20 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
-    let unsubscribe: (() => void) | null = null;
-    log("stage", "creando escenario SVG");
-    void createStage("svg").then((created) => {
+    const mountStage = async (kind: "svg" | "pixi"): Promise<void> => {
+      if (stageKind.current === kind && stage.current) return;
+      tickUnsub.current?.();
+      tickUnsub.current = null;
+      stage.current?.destroy();
+      stage.current = null;
+      log("stage", `creando escenario ${kind}`);
+      const created = await createStage(kind);
       if (cancelled) {
         created.destroy();
         return;
       }
       stage.current = created;
+      stageKind.current = kind;
       if (stageHost.current) created.mount(stageHost.current);
       created.setInteraction?.({
         onSelect: handleSelect,
@@ -255,8 +264,7 @@ export function App() {
         onCamera: handleCamera,
         onExplain: handleExplain,
       });
-      log("stage", "escenario montado");
-      unsubscribe = created.onTick((timeMs) => {
+      tickUnsub.current = created.onTick((timeMs) => {
         scheduler.current?.sync(timeMs, created.isPlaying());
         const now = performance.now();
         const isPlaying = created.isPlaying();
@@ -273,13 +281,15 @@ export function App() {
         created.render(current);
         scheduler.current?.setWorld(current);
         setDuration(created.duration());
-        if (stageHost.current) stageHost.current.classList.add("scene-enter");
-        log("stage", `mundo inicial renderizado · r${current.revision}`);
       }
-    }).catch((cause) => logError("stage", "no se pudo crear el escenario", cause));
+      log("stage", `escenario ${kind} montado`);
+    };
+    mountStageRef.current = mountStage;
+    const initial = useAppStore.getState().world?.renderer ?? "svg";
+    void mountStage(initial).catch((cause) => logError("stage", "no se pudo crear el escenario", cause));
     return () => {
       cancelled = true;
-      unsubscribe?.();
+      tickUnsub.current?.();
       stage.current?.destroy();
       stage.current = null;
       teardownRun();
@@ -289,6 +299,11 @@ export function App() {
 
   useEffect(() => {
     if (world) {
+      if (stageKind.current !== world.renderer) {
+        void mountStageRef.current(world.renderer).catch((cause) =>
+          logError("stage", "no se pudo cambiar el renderer", cause),
+        );
+      }
       stage.current?.render(world);
       scheduler.current?.setWorld(world);
       setDuration(stage.current?.duration() ?? 0);

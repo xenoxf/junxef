@@ -265,3 +265,16 @@ describe("poderes de investigación y matemáticas", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("renderer y fondo", () => {
+  it("scene.renderer y scene.background generan ops válidas", async () => {
+    const { registry, ctx } = await setup();
+    const renderer = await registry.execute(call("scene.renderer", { renderer: "pixi" }), ctx);
+    const background = await registry.execute(call("scene.background", { background: "#101827" }), ctx);
+    expect(renderer.ok && background.ok).toBe(true);
+    expect(ctx.ops).toEqual([
+      { op: "scene.renderer", renderer: "pixi" },
+      { op: "scene.background", background: "#101827" },
+    ]);
+  });
+});

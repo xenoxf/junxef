@@ -79,6 +79,8 @@ export const MODE_TOOLS: Record<AgentMode, readonly string[]> = {
     "annotate.measure",
     "annotate.split",
     "annotate.trail",
+    "scene.renderer",
+    "scene.background",
     "narrate.say",
     "memory.remember",
     "memory.recall",
@@ -134,6 +136,8 @@ export const MODE_TOOLS: Record<AgentMode, readonly string[]> = {
     "annotate.measure",
     "annotate.split",
     "annotate.trail",
+    "scene.renderer",
+    "scene.background",
     "narrate.say",
     "plan.update",
     "memory.remember",
@@ -561,6 +565,14 @@ export class ToolRegistry {
       case "world.rewind": {
         const rewound = await ctx.runtime.rewind(ctx.worldId, args.revision as number);
         return { data: { worldId: rewound.id, revision: rewound.revision }, control: { kind: "rewind", value: rewound.revision } };
+      }
+      case "scene.renderer": {
+        this.push(ctx, { op: "scene.renderer", renderer: args.renderer as "svg" | "pixi" });
+        return { data: { renderer: args.renderer } };
+      }
+      case "scene.background": {
+        this.push(ctx, { op: "scene.background", background: String(args.background) });
+        return { data: { background: args.background } };
       }
       case "web.search": {
         try {

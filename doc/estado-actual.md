@@ -10,7 +10,7 @@
 | Cuentas y sesiones | ✅ | `scrypt`, cookies opacas `httpOnly`, CSRF, rate limit, recuperación por correo, revocación de sesiones. |
 | Reclamo del trabajo | ✅ | `claimGuest` transfiere conversaciones y mundos al registrarse/entrar. |
 | Chat → lección | ✅ | `POST /messages` devuelve 202 y el run continúa en segundo plano; eventos por SSE. |
-| Agente con herramientas | ✅ | 5 modos y 35 herramientas validadas con Zod; registro con *progressive disclosure*. |
+| Agente con herramientas | ✅ | 5 modos y 37 herramientas validadas con Zod; registro con *progressive disclosure*. |
 | Mundo persistente | ✅ | Event-sourced, revisiones atómicas, `rewind`, `branch`, snapshots y sanitización. |
 | Auto-observación | ✅ | `world.screenshot` → el navegador captura el stage → `SnapshotCoordinator` entrega la imagen al agente con timeout y fallback. |
 | Render de escena | ✅ | Stage SVG/GSAP con jerarquía de entidades, capas, animaciones por keyframes, cámara y anotaciones. Adaptador PixiJS disponible. |

@@ -31,7 +31,7 @@ describe("token budget", () => {
   it("exposes the full editing toolbox while keeping each turn bounded", () => {
     const definitions = new ToolRegistry().definitionsForMode("building");
     const names = definitions.map((definition) => (definition as { function: { name: string } }).function.name);
-    expect(definitions.length).toBeLessThanOrEqual(32);
+    expect(definitions.length).toBeLessThanOrEqual(40);
     for (const name of ["entity.group", "layer.create", "annotate.measure", "world.screenshot", "step.done"]) {
       expect(names).toContain(name);
     }

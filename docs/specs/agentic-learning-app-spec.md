@@ -31,7 +31,7 @@ Event-sourced. `revision` monotónica; cada `WorldDelta` se aplica de forma ató
 
 ### Herramientas y modos
 
-35 herramientas tipadas, agrupadas por namespaces (`world.*`, `entity.*`, `component.*`, `annotate.*`, `narrate.*`, `web.*`, `math.*`, `plan.*`, `memory.*`, `step.*`). Modos: `planning`, `storyboard`, `building`, `narrating`, `reviewing`. Cada modo expone un subconjunto (progressive disclosure). Todas las llamadas se validan con Zod antes de ejecutarse. `web.search`/`web.open` consultan SearXNG y Jina Reader con guardia SSRF y citan fuentes; `math.plot` muestrea expresiones con `mathjs` (sin `eval`) y crea un `functionPlot` con ejes y ticks.
+37 herramientas tipadas, agrupadas por namespaces (`world.*`, `entity.*`, `component.*`, `annotate.*`, `narrate.*`, `web.*`, `math.*`, `plan.*`, `memory.*`, `step.*`). Modos: `planning`, `storyboard`, `building`, `narrating`, `reviewing`. Cada modo expone un subconjunto (progressive disclosure). Todas las llamadas se validan con Zod antes de ejecutarse. `web.search`/`web.open` consultan SearXNG y Jina Reader con guardia SSRF y citan fuentes; `math.plot` muestrea expresiones con `mathjs` (sin `eval`) y crea un `functionPlot` con ejes y ticks.
 
 ## API Contracts
 

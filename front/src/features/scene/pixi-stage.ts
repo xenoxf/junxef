@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Text } from "pixi.js";
+import { Application, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import gsap from "gsap";
 import {
   DESIGN_TOKENS,
@@ -12,9 +12,51 @@ import type { Stage } from "./stage";
 import { PlaybackClock } from "./playback-clock";
 
 const toColor = (value: string | undefined, fallback = 0xffffff): number => {
-  if (!value?.startsWith("#")) return fallback;
-  const parsed = Number.parseInt(value.slice(1), 16);
-  return Number.isFinite(parsed) ? parsed : fallback;
+  if (!value) return fallback;
+  if (value.startsWith("#")) {
+    const hex = value.slice(1);
+    const normalized = hex.length === 3 ? hex.split("").map((char) => char + char).join("") : hex;
+    if (/^[0-9a-f]{6}$/i.test(normalized)) return Number.parseInt(normalized, 16);
+  }
+  const token = Object.entries(DESIGN_TOKENS).find(([, tokens]) => tokens.color === value)?.[0];
+  return token ? toColor(DESIGN_TOKENS[token as DesignTone]?.color, fallback) : fallback;
+};
+
+/** Muestrea cualquier path SVG con el parser nativo del navegador (curvas incluidas). */
+const sampleSvgPath = (d: string, steps = 240): Array<{ x: number; y: number }> => {
+  if (typeof document === "undefined") return [];
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", d);
+  try {
+    const length = path.getTotalLength();
+    if (!Number.isFinite(length) || length <= 0) return [];
+    const count = Math.min(600, Math.max(8, Math.round(steps)));
+    return Array.from({ length: count + 1 }, (_, index) => {
+      const point = path.getPointAtLength((length * index) / count);
+      return { x: point.x, y: point.y };
+    });
+  } catch {
+    return [];
+  }
+};
+
+const attachImage = (node: Container, source: string, width: number, height: number): void => {
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.onload = () => {
+    if (node.destroyed) return;
+    const sprite = new Sprite(Texture.from(image));
+    sprite.width = width;
+    sprite.height = height;
+    sprite.anchor.set(0);
+    node.addChild(sprite);
+  };
+  image.onerror = () => {
+    if (node.destroyed) return;
+    const box = new Graphics().rect(0, 0, width, height).fill({ color: 0x334155, alpha: 0.4 });
+    node.addChild(box);
+  };
+  image.src = source;
 };
 
 const colorOf = (entity: Entity): string => {
@@ -85,7 +127,10 @@ export class PixiStage implements Stage {
 
   mount(container: HTMLElement): void {
     this.container = container;
-    void this.init();
+    void this.init().catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      container.textContent = `No se pudo iniciar WebGL: ${message}`;
+    });
   }
 
   private async init(): Promise<void> {
@@ -233,9 +278,7 @@ export class PixiStage implements Stage {
         break;
       }
       case "path": {
-        const points = [...geometry.d.matchAll(/([ML])\s*(-?[\d.]+)[\s,]+(-?[\d.]+)/g)].map(
-          (match) => ({ x: Number(match[2]), y: Number(match[3]) }),
-        );
+        const points = sampleSvgPath(geometry.d);
         if (points.length >= 2) {
           graphics.moveTo(points[0]!.x, points[0]!.y);
           for (const point of points.slice(1)) graphics.lineTo(point.x, point.y);
@@ -255,22 +298,29 @@ export class PixiStage implements Stage {
         }
         break;
       }
-      case "text":
-        node.addChild(
-          new Text({
-            text: geometry.text,
-            style: {
-              fill: stroke,
-              fontSize: geometry.fontSize,
-              fontFamily: geometry.fontFamily ?? "system-ui, sans-serif",
-            },
-          }),
-        );
+      case "text": {
+        const align = geometry.align === "center" ? "center" : geometry.align === "right" ? "right" : "left";
+        const label = new Text({
+          text: geometry.text,
+          style: {
+            fill: toColor(entity.style.fill, stroke),
+            fontSize: geometry.fontSize,
+            fontFamily: geometry.fontFamily ?? "system-ui, sans-serif",
+            align,
+          },
+        });
+        label.anchor.set(align === "center" ? 0.5 : align === "right" ? 1 : 0, 0);
+        node.addChild(label);
         return;
+      }
       case "image":
-      case "svg":
-        graphics.rect(-40, -30, 80, 60).fill(fill).stroke({ width, color: stroke });
-        break;
+        attachImage(node, geometry.url, 160, 100);
+        return;
+      case "svg": {
+        const encoded = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(geometry.markup)))}`;
+        attachImage(node, encoded, 160, 100);
+        return;
+      }
     }
     node.addChild(graphics);
   }
@@ -333,10 +383,10 @@ export class PixiStage implements Stage {
   private buildCamera(world: World, master: gsap.core.Timeline): void {
     const cues = [...world.cameraCues].sort((a, b) => a.atMs - b.atMs);
     const proxy = {
-      x: world.viewport.width / 2,
-      y: world.viewport.height / 2,
-      zoom: 1,
-      rotation: 0,
+      x: cues.length > 0 ? world.viewport.width / 2 : world.camera.x,
+      y: cues.length > 0 ? world.viewport.height / 2 : world.camera.y,
+      zoom: cues.length > 0 ? 1 : world.camera.zoom,
+      rotation: cues.length > 0 ? 0 : world.camera.rotation,
     };
     const apply = () => {
       const width = world.viewport.width / proxy.zoom;

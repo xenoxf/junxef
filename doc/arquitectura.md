@@ -47,7 +47,7 @@
 
 1. **Entrada.** Al cargar `/`, el front llama a `GET /auth/me`; si no hay sesión, crea invitado con `POST /auth/guest`. Estado en Zustand.
 2. **Envío.** `POST /conversations/:id/messages {text}` → **202** `{runId, streamToken, accepted}`. El run continúa en segundo plano; el front abre SSE y WS en paralelo.
-3. **Bucle.** `AgentRunner` recorre fases (`planning → storyboard → building → narrating → reviewing`) con presupuesto por fase (3/4/10/5/6 turnos) y un tope global de 28 pasos. Cada fase ve solo un subconjunto de las 35 herramientas.
+3. **Bucle.** `AgentRunner` recorre fases (`planning → storyboard → building → narrating → reviewing`) con presupuesto por fase (3/4/10/5/6 turnos) y un tope global de 28 pasos. Cada fase ve solo un subconjunto de las 37 herramientas.
 4. **Herramientas.** Se validan con Zod y acumulan operaciones (`WorldOp[]`) en un contexto; **no mutan el mundo directamente**. `narrate.say` registra segmentos; `world.screenshot` pide una captura al navegador.
 5. **Commit.** `buildDelta()` produce un `WorldDelta` con `revision + 1`; `WorldRuntime.apply()` valida, sanea, reduce y persiste de forma atómica (reintenta conflictos hasta 6 veces). Se publica `world_delta` y un evento `step` por herramienta.
 6. **Render.** El front recibe el evento, vuelve a pedir `GET /conversations/:id`, y si la revisión es ≥ la actual reconstruye el stage; la timeline maestra se *seekea* con `PlaybackClock`.
@@ -88,7 +88,7 @@ Estado autoritativo en `CachePort` con locks por mundo. Claves: `world:<id>` (TT
 ## Catálogo y DSL compartido
 
 - **27 componentes** (`shared/src/catalog.ts`): primitivas (`rect`, `ellipse`, `line`, `polyline`, `path`, `arrow`, `text`, `image`, `group`, `particle`) y semánticos (`speechBubble`, `calloutLabel`, `dimensionLine`, `vectorArrow`, `badge`, `stepCard`, `equationCard`, `comparisonSplit`, `orbitRing`, `wavefront`, `fieldGrid`, `highlightFrame`, `legend`, `titleCard`, `progressTrack`, `flowConnector`). Cada uno define `parts`, props y un ejemplo canónico.
-- **35 herramientas** (`shared/src/tools.ts`) en nueve namespaces: `world.*`, `entity.*`, `component.*`, `annotate.*`, `narrate.*`, `plan.*`, `memory.*`, `step.*`, `timeline.*`. El conjunto visible se reduce por fase para bajar errores y coste.
+- **37 herramientas** (`shared/src/tools.ts`) en nueve namespaces: `world.*`, `entity.*`, `component.*`, `annotate.*`, `narrate.*`, `plan.*`, `memory.*`, `step.*`, `timeline.*`. El conjunto visible se reduce por fase para bajar errores y coste.
 - Ciertos contratos están disponibles pero no se usan en la UI actual: `world.commit` no está en `MODE_TOOLS` (los commits son automáticos) y `agent_thought` está en el esquema de eventos pero el runner no lo publica.
 
 ## Frontend
