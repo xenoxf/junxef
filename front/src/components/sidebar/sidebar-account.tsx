@@ -10,7 +10,7 @@ interface SidebarAccountProps {
 
 export function SidebarAccount({ user, guest, onLogin, onLogout }: SidebarAccountProps) {
   return (
-    <div className="sidebar-foot">
+    <footer className="sidebar-foot">
       {user ? (
         <>
           <div className="account-row">
@@ -19,15 +19,15 @@ export function SidebarAccount({ user, guest, onLogin, onLogout }: SidebarAccoun
             </span>
             <span className="account-name">{user.name ?? user.email}</span>
           </div>
-          <button className="icon-button logout-button" onClick={onLogout} aria-label="Salir" title="Salir">
+          <button type="button" className="icon-button logout-button" onClick={onLogout} aria-label="Salir" title="Salir">
             <LogoutIcon size={18} />
           </button>
         </>
       ) : (
-        <button className="ghost-button" onClick={onLogin}>
+        <button type="button" className="ghost-button" onClick={onLogin}>
           {guest ? "Entrar" : "Iniciar sesión"}
         </button>
       )}
-    </div>
+    </footer>
   );
 }

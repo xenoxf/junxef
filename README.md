@@ -89,6 +89,10 @@ pnpm test:eval        # rúbrica LLM (backend en marcha; TEST_API para el fake)
 
 Ver `.env.example`. Política real de proveedores: **OpenRouter es el único proveedor de IA al que se llama por API**, y solo se usan modelos gratuitos. El principal es **Free Models Router** (`openrouter/free`), con 2 modelos gratuitos de respaldo (3 modelos en total). **SearXNG es self-hosted** (Docker, JSON habilitado) y no cuenta como API externa de terceros. **Jina Reader y Exa son opt-in**: Jina solo se activa con `JINA_READER=on` (por defecto `off`, para mantener una sola API externa); Exa no está implementado en el código actual.
 
+### SEO y URL pública
+
+El front genera `robots.txt` en cada build y, si se define `VITE_SITE_URL` con el origen público (p. ej. `https://junxef.app`), también `sitemap.xml` y las etiquetas `canonical` / `og:url`. Sin esa variable se omiten para no publicar URLs de localhost. El resto de metadatos (Open Graph, Twitter Card y datos estructurados `WebApplication`) están en `front/index.html`, junto con el `lang`, el `h1` oculto y los landmarks semánticos de la interfaz. El bloque JSON-LD está autorizado por hash en la CSP de `front/nginx.conf`: si se edita su contenido, hay que recalcular ese hash.
+
 **Restricción estricta:** el adaptador solo acepta identificadores `openrouter/free` o que terminen en `:free`. Cualquier otro modelo (incluido `openrouter/auto`) se rechaza antes de hacer la llamada.
 
 Ante un **429** el adaptador hace **3 intentos por modelo (2 reintentos) con backoff exponencial y jitter**; si sigue fallando, rota al siguiente modelo gratuito (hasta 3 modelos × 3 intentos = 9 llamadas como máximo). Un 429 transitorio no se pierde: se obtiene la respuesta del LLM. Si se agota la cuota diaria de todos los modelos gratuitos, el error se reporta de forma explícita.

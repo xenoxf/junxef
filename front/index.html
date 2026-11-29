@@ -4,8 +4,49 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="Aprende cualquier tema viendo una explicación animada y narrada." />
+    <meta name="description" content="junxef crea explicaciones animadas y narradas de cualquier tema. Pide una lección y aprende viendo." />
+    <meta name="keywords" content="aprender viendo, explicaciones animadas, lecciones narradas, educación, junxef" />
+    <meta name="author" content="junxef" />
+    <meta name="robots" content="index, follow, max-snippet:-1" />
     <title>junxef — aprende viendo</title>
+
+    <!-- Open Graph: el plugin de Vite rellena la URL pública o quita estas dos etiquetas si no hay dominio configurado. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="junxef" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:title" content="junxef — aprende viendo" />
+    <meta property="og:description" content="junxef crea explicaciones animadas y narradas de cualquier tema. Pide una lección y aprende viendo." />
+    <link rel="canonical" href="__SITE_URL__/" />
+    <meta property="og:url" content="__SITE_URL__/" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="junxef — aprende viendo" />
+    <meta name="twitter:description" content="junxef crea explicaciones animadas y narradas de cualquier tema. Pide una lección y aprende viendo." />
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "junxef",
+  "alternateName": "junxef — aprende viendo",
+  "description": "Profesor visual con agente: crea una explicación animada y narrada de cualquier tema a petición del usuario.",
+  "inLanguage": "es",
+  "applicationCategory": "EducationApplication",
+  "operatingSystem": "Web",
+  "browserRequirements": "Requiere JavaScript y un navegador moderno",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "EUR"
+  },
+  "featureList": [
+    "Explicaciones animadas generadas por un agente",
+    "Narración sincronizada con la escena",
+    "Historial de lecciones con búsqueda"
+  ]
+}
+</script>
     <script>
       // Apply the saved (or system) scheme before first paint to avoid a flash.
       try {
@@ -20,6 +61,9 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <p>junxef — aprende viendo. Esta aplicación necesita JavaScript para crear y reproducir las explicaciones animadas.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

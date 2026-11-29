@@ -11,6 +11,7 @@ if (!container) throw new Error("Root element not found");
 createRoot(container).render(
   <StrictMode>
     <a className="skip-link" href="#main">Saltar al contenido</a>
+    <h1 className="sr-only">junxef — aprende viendo: explicaciones animadas y narradas sobre cualquier tema</h1>
     <App />
   </StrictMode>,
 );

@@ -24,6 +24,7 @@ export function Composer({
   return (
     <form
       className={hasWorld ? "composer" : "composer is-empty"}
+      aria-label="Pedir una lección"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();

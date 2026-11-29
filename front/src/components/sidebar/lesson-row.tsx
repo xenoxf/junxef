@@ -17,6 +17,7 @@ export function LessonRow({ conversation, active, actions }: LessonRowProps) {
   return (
     <div className={active ? "lesson-row is-active" : "lesson-row"}>
       <button
+        type="button"
         className={active ? "lesson-item is-active" : "lesson-item"}
         onClick={() => actions.onOpen(conversation.id)}
         aria-current={active ? "page" : undefined}

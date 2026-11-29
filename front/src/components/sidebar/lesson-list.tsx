@@ -18,19 +18,23 @@ export function LessonList({ conversations, activeId, actions }: LessonListProps
       {groups.length === 0 ? (
         <p className="sidebar-empty">Tus lecciones aparecerán aquí.</p>
       ) : (
-        groups.map((group) => (
-          <section className="lesson-group" key={group.label} aria-label={group.label}>
-            <span className="lesson-group-title">{group.label}</span>
-            {group.lessons.map((conversation) => (
-              <LessonRow
-                key={conversation.id}
-                conversation={conversation}
-                active={conversation.id === activeId}
-                actions={actions}
-              />
-            ))}
-          </section>
-        ))
+        groups.map((group) => {
+          const headingId = `group-${group.label.toLowerCase().replace(/\s+/g, "-")}`;
+          return (
+            <section className="lesson-group" key={group.label} aria-labelledby={headingId}>
+              <h3 id={headingId} className="sr-only">{group.label}</h3>
+              <span className="lesson-group-title" aria-hidden="true">{group.label}</span>
+              {group.lessons.map((conversation) => (
+                <LessonRow
+                  key={conversation.id}
+                  conversation={conversation}
+                  active={conversation.id === activeId}
+                  actions={actions}
+                />
+              ))}
+            </section>
+          );
+        })
       )}
     </nav>
   );

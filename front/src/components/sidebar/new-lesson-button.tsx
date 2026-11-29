@@ -6,7 +6,7 @@ interface NewLessonButtonProps {
 
 export function NewLessonButton({ onClick }: NewLessonButtonProps) {
   return (
-    <button className="new-lesson" onClick={onClick}>
+    <button type="button" className="new-lesson" onClick={onClick}>
       <AddIcon size={18} />
       <span>Nueva lección</span>
     </button>

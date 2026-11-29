@@ -14,6 +14,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "vite.config.ts",
+    "vite.seo.ts",
     "test/**/*.ts",
     "../e2e/**/*.ts",
     "../playwright.config.ts",
