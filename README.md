@@ -92,7 +92,8 @@ Variables nuevas: `COOKIE_SECURE=true`, `SMTP_URL`, `MAIL_FROM`, `SESSION_TTL_SE
 
 - **Investigación:** `web.search` y `web.open` usan un **SearXNG self-hosted** (docker-compose, JSON habilitado) con Exa keyless como respaldo y Jina Reader para leer páginas. Las URLs se validan contra SSRF, se cachean en Redis y se citan en la narración. El texto leído se trata como dato no confiable.
 - **Matemáticas:** `math.plot` muestrea expresiones con `mathjs` (sin `eval`) y crea un componente `functionPlot` con ejes, ticks y curva animable. Hay 37 herramientas y 27 componentes en el catálogo.
-- **Voz:** Piper corre en el servidor (`PIPER_MODEL` apunta a un `.onnx` de `rhasspy/piper-voices`) y opcionalmente en el navegador mediante WASM; Web Speech es el último fallback.
+- **Voz:** Piper corre en el servidor (`PIPER_MODEL` apunta a un `.onnx` de `rhasspy/piper-voices`) y opcionalmente en el navegador mediante WASM; Web Speech es el último fallback. Con `FORCED_ALIGNMENT=on` se usa MMS CTC Viterbi para **karaoke palabra por palabra real**; los pesos MMS son CC-BY-NC-4.0 (revisar licencia antes de uso comercial). Sin alineador se usa Web Speech `onboundary` o una estimación.
+- **Evaluación:** `pnpm test:eval` ejecuta 4 casos con rúbrica (100 puntos) contra un LLM real o el servidor fake OpenRouter; `pnpm test:llm` mantiene el smoke rápido.
 - **Desarrollo con agentes:** `pnpm foundry plan "<objetivo>"` crea un DAG de tareas con dueños de archivo exclusivos; `pnpm foundry run` es dry-run por defecto y `--execute`/`--approve` aplican gates por riesgo. Ver [`tools/foundry/README.md`](tools/foundry/README.md) y el [ADR-010](docs/decisions/ADR-010-poderes-y-foundry.md).
 
 ## Documentación

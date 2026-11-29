@@ -194,6 +194,9 @@ export function App() {
     };
   }, []);
 
+  const currentConversation = conversations.find((item) => item.id === conversationId);
+  const lessonTitle = currentConversation?.title ?? currentConversation?.lastGoal ?? "Nueva lección";
+
   const activeWord = wordData
     ? wordData.timings.findIndex(
         (timing) =>
@@ -674,6 +677,16 @@ export function App() {
         >
           {piperEnabled ? "🎧" : "🔈"}
         </button>
+
+        <header className="workspace-header">
+          <div>
+            <span className="workspace-eyebrow">Lección visual</span>
+            <h1>{lessonTitle}</h1>
+          </div>
+          <span className={running ? "status-pill is-running" : "status-pill"}>
+            {running ? "Creando escena…" : status === "done" ? "Lección lista" : "Listo para empezar"}
+          </span>
+        </header>
 
         <div className="canvas">
           <div className="canvas-stage" ref={stageHost} role="img" aria-label="Escena animada de la lección" />

@@ -12,6 +12,7 @@
     "typecheck": "turbo run typecheck",
     "test:e2e": "playwright test",
     "test:llm": "node scripts/llm-smoke.mjs",
+    "test:eval": "node scripts/eval-llm.mjs",
     "foundry": "pnpm --filter @junxef/foundry build && node tools/foundry/dist/cli.js"
   },
   "devDependencies": {
