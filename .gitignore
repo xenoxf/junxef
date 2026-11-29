@@ -15,3 +15,6 @@ tools/foundry/generated/
 # Harness / skill manager metadata (not part of the product)
 .agents/
 skills-lock.json
+
+# Local screenshots
+Captura de pantalla*.png
