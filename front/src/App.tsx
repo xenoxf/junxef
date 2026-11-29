@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   authApi,
   conversationsApi,
@@ -13,7 +13,7 @@ import { isPiperWebEnabled, setPiperWebEnabled } from "./narration/piper-web";
 import type { Stage } from "./scene/stage";
 import type { WordTiming } from "@junxef/shared";
 import { AudioScheduler } from "./narration/audio-scheduler";
-import { AuthModal } from "./auth/auth-modal";
+import { AuthModal } from "./components/auth/auth-modal";
 import { Sidebar } from "./components/sidebar";
 import type { LessonActions } from "./components/sidebar";
 import {
@@ -24,7 +24,6 @@ import {
   LessonPlayer,
   LessonTranscript,
   SelectionBar,
-  Suggestions,
   WorkspaceHeader,
   WorkspaceTools,
   toTranscript,
@@ -32,7 +31,7 @@ import {
 import { log, logDev, logError } from "./debug/log";
 import { Toaster, ToastAction } from "./components/ui/toaster";
 import { toast } from "./hooks/use-toast";
-import { useAppStore } from "./store/useAppStore";
+import { hasActiveRun, useAppStore } from "./store/useAppStore";
 import "./styles.css";
 
 interface BootResult {
@@ -118,8 +117,10 @@ export function App() {
   const mountStageRef = useRef<(kind: "svg" | "pixi") => Promise<void>>(async () => undefined);
   const scheduler = useRef<AudioScheduler | null>(null);
   const streamClose = useRef<(() => void) | null>(null);
-  const eventCursor = useRef<string | undefined>(undefined);
   const activeRunId = useRef<string | null>(null);
+  // `busy` in React state is stale inside the toast's retry callback, so the
+  // in-flight guard needs a ref that is shared by launch() and retryRun().
+  const busyRef = useRef(false);
   const worldFetchSeq = useRef(0);
   const openSeq = useRef(0);
   const hadWorld = useRef(false);
@@ -147,6 +148,32 @@ export function App() {
     scheduler.current = null;
     activeRunId.current = null;
     log("run", "recursos del run liberados");
+  };
+
+  const createScheduler = () => new AudioScheduler(
+    (text) => useAppStore.getState().setCaption(text ?? ""),
+    () => useAppStore.getState().rate,
+    (timings, text, startMs) => setWordData({ timings, text, startMs }),
+  );
+
+  const runIsActive = () => {
+    const state = useAppStore.getState();
+    return busyRef.current || activeRunId.current !== null || hasActiveRun(state.status, state.runId);
+  };
+
+  const handleStageKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!world) return;
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      togglePlay();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      const step = event.key === "ArrowRight" ? 5000 : -5000;
+      seek(Math.min(duration, Math.max(0, (stage.current?.time() ?? playhead) + step)));
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      seek(event.key === "Home" ? 0 : duration);
+    }
   };
 
   const togglePlay = () => {
@@ -225,7 +252,6 @@ export function App() {
   }, []);
 
   const currentConversation = conversations.find((item) => item.id === conversationId);
-  const lessonTitle = currentConversation?.title ?? currentConversation?.lastGoal ?? "Nueva lección";
 
   const applyUserDelta = async (ops: Array<Record<string, unknown>>): Promise<void> => {
     const current = useAppStore.getState().world;
@@ -351,7 +377,14 @@ export function App() {
     const seq = ++worldFetchSeq.current;
     const loaded = await getWorld(id);
     if (seq !== worldFetchSeq.current) return;
-    const current = useAppStore.getState().world;
+    const state = useAppStore.getState();
+    // The world belongs to a conversation: a response for a lesson that was
+    // closed while the request was in flight must never be applied.
+    if (state.conversationId !== id) {
+      log("stage", `world de ${id} descartado: conversación ya cerrada`);
+      return;
+    }
+    const current = state.world;
     if (loaded && current && loaded.revision < current.revision) {
       log("stage", `delta descartado por revisión anterior (${loaded.revision} < ${current.revision})`);
       return;
@@ -379,8 +412,20 @@ export function App() {
   const openConversation = async (id: string) => {
     teardownRun();
     const seq = ++openSeq.current;
+    // Invalidate worlds requested by the lesson we are leaving.
+    worldFetchSeq.current += 1;
     log("conversación", `abriendo ${id}`);
+    // setConversation clears the SSE cursor and all run state: event ids are
+    // global, so a stale cursor would swallow every event of this lesson.
     useAppStore.getState().setConversation(id);
+    setPlayhead(0);
+    setDuration(0);
+    setPlaying(false);
+    playingRef.current = false;
+    setWordData(null);
+    setSelectedEntity(null);
+    stage.current?.pause();
+    stage.current?.clear();
     try {
       const loaded = await getWorld(id);
       if (seq !== openSeq.current || useAppStore.getState().conversationId !== id) return;
@@ -395,9 +440,12 @@ export function App() {
 
   const launch = async (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || busy || running) return;
+    // `busy`/`running` from the render closure are stale inside the toast's
+    // retry action, so check the authoritative state and refs instead.
+    if (!trimmed || runIsActive()) return;
     log("composer", `enviando mensaje (${trimmed.length} caracteres)`);
     logDev("composer", "contenido del mensaje", trimmed);
+    busyRef.current = true;
     setBusy(true);
     stage.current?.pause();
     setPlaying(false);
@@ -414,11 +462,7 @@ export function App() {
 
       teardownRun();
       activeRunId.current = result.runId;
-      const audio = new AudioScheduler(
-        (text) => useAppStore.getState().setCaption(text ?? ""),
-        () => useAppStore.getState().rate,
-        (timings, text, startMs) => setWordData({ timings, text, startMs }),
-      );
+      const audio = createScheduler();
       scheduler.current = audio;
       const initialWorld = useAppStore.getState().world;
       if (initialWorld) audio.setWorld(initialWorld);
@@ -432,8 +476,8 @@ export function App() {
             log("sse", `evento de run anterior ${eventRunId} ignorado`);
             return;
           }
-          if (eventId) eventCursor.current = eventId;
           const current = useAppStore.getState();
+          if (eventId) current.setEventCursor(eventId);
           current.pushEvent(event);
           if (event.type === "narration") {
             audio.remember(event.segment);
@@ -498,6 +542,8 @@ export function App() {
           if (event.type === "error") {
             logError("run", `error del agente · ${event.code}`, event.message);
             current.setError(event.message);
+            // Terminal event: release the stream and the narration socket.
+            teardownRun();
             toast({
               variant: "destructive",
               title: "No se pudo generar la lección",
@@ -520,12 +566,18 @@ export function App() {
             void fetchWorld(id)
               .catch((cause) => logError("run", "falló la carga final del world", cause))
               .finally(() => {
-                closeStream();
-                activeRunId.current = null;
+                // A newer lesson or run may have been opened while the final
+                // world was loading: never tear down *that* run's resources.
+                if (activeRunId.current !== result.runId || useAppStore.getState().conversationId !== id) return;
+                // The run is over: close the stream and the narration socket
+                // and drop its buffer. Playback continues with local speech.
+                teardownRun();
                 const state = useAppStore.getState();
                 const target = stage.current;
                 if (state.world && target) {
-                  scheduler.current?.setWorld(state.world);
+                  const playback = createScheduler();
+                  scheduler.current = playback;
+                  playback.setWorld(state.world);
                   target.seek(0);
                   setPlayhead(0);
                   setDuration(target.duration());
@@ -540,23 +592,32 @@ export function App() {
           logError("run", "stream caído", cause);
           const message = "Se perdió la conexión con la lección. Inténtalo de nuevo.";
           useAppStore.getState().setError(message);
+          teardownRun();
           toast({ variant: "destructive", title: "Conexión perdida", description: message });
         },
-        eventCursor.current,
-        () => useAppStore.getState().setError(null),
+        useAppStore.getState().eventCursor,
+        () => log("sse", "stream listo"),
       );
     } catch (cause) {
       const message = errorMessage(cause);
       logError("composer", `falló el envío · ${message}`, cause);
       useAppStore.getState().setError(message);
+      teardownRun();
       toast({ variant: "destructive", title: "No se pudo enviar el mensaje", description: message });
     } finally {
+      busyRef.current = false;
       setBusy(false);
       log("composer", "envío finalizado");
     }
   };
 
   const retryRun = () => {
+    // A toast action keeps the closure from the failed run, where `busy` and
+    // `running` were both false. Re-check live state before resending.
+    if (runIsActive()) {
+      log("ui", "reintento ignorado: ya hay un run activo");
+      return;
+    }
     const goal = useAppStore.getState().conversations.find((item) => item.id === conversationId)?.lastGoal ?? draft;
     if (!goal) {
       window.location.reload();
@@ -569,7 +630,7 @@ export function App() {
   const startNewLesson = () => {
     log("ui", "nueva lección");
     teardownRun();
-    eventCursor.current = undefined;
+    useAppStore.getState().setEventCursor(undefined);
     useAppStore.getState().resetSession();
     void ensureConversation().catch((cause) => {
       logError("ui", "no se pudo crear la conversación", cause);
@@ -599,7 +660,7 @@ export function App() {
     } finally {
       teardownRun();
       useAppStore.getState().reset();
-      eventCursor.current = undefined;
+      useAppStore.getState().setEventCursor(undefined);
       try {
         await authApi.guest();
         useAppStore.getState().setGuest(true);
@@ -613,11 +674,6 @@ export function App() {
   const openAuth = (mode: "login" | "register" | "reset") => {
     triggerRef.current = document.activeElement as HTMLElement;
     useAppStore.getState().openAuth(mode);
-  };
-
-  const fillDraft = (text: string) => {
-    setDraft(text);
-    document.getElementById("lesson-input")?.focus();
   };
 
   const cycleRate = () => {
@@ -684,10 +740,19 @@ export function App() {
           onToggleTheme={toggleTheme}
           onTogglePiper={togglePiper}
         />
-        <WorkspaceHeader title={lessonTitle} status={status} running={running} />
+        <WorkspaceHeader status={status} running={running} />
 
         <div className={world ? "canvas" : "canvas is-empty"}>
-          <div className="canvas-stage" ref={stageHost} role="img" aria-label="Escena animada de la lección" />
+          <div
+            className="canvas-stage"
+            ref={stageHost}
+            role={world ? "button" : undefined}
+            tabIndex={world ? 0 : -1}
+            aria-hidden={world ? undefined : true}
+            aria-label="Escena animada de la lección. Espacio para reproducir o pausar, flechas para avanzar o retroceder"
+            aria-keyshortcuts="Space Enter ArrowLeft ArrowRight Home End"
+            onKeyDown={handleStageKeyDown}
+          />
         </div>
 
         {!world && <EmptyState />}
@@ -728,7 +793,6 @@ export function App() {
           onCycleRate={cycleRate}
         />
 
-        {!world && <Suggestions onPick={fillDraft} />}
       </main>
 
       {authModal && <AuthModal mode={authModal} onClose={() => triggerRef.current?.focus()} />}

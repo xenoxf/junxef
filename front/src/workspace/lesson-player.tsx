@@ -1,3 +1,4 @@
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { PauseIcon, PlayIcon, RepeatIcon } from "../ui/icons";
 
 interface LessonPlayerProps {
@@ -21,8 +22,32 @@ export function LessonPlayer({
 }: LessonPlayerProps) {
   const max = Math.max(1, Math.round(duration));
 
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Native controls inside already handle their own keys; only shortcuts
+    // aimed at the player itself are handled here.
+    if (event.target !== event.currentTarget) return;
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      onToggle();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      const step = event.key === "ArrowRight" ? 5000 : -5000;
+      onSeek(Math.min(duration, Math.max(0, playhead + step)));
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      onSeek(event.key === "Home" ? 0 : duration);
+    }
+  };
+
   return (
-    <div className="lesson-player" role="group" aria-label="Reproducción de la lección">
+    <div
+      className="lesson-player"
+      role="group"
+      tabIndex={0}
+      aria-label="Reproducción de la lección. Espacio para reproducir o pausar, flechas para avanzar o retroceder"
+      aria-keyshortcuts="Space Enter ArrowLeft ArrowRight Home End"
+      onKeyDown={handleKeyDown}
+    >
       <button
         type="button"
         className="player-button"
