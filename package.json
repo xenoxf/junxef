@@ -9,12 +9,13 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "lint": "eslint .",
-    "typecheck": "turbo run typecheck",
+    "typecheck": "turbo run typecheck && tsc -p tsconfig.base.json --noEmit --lib ES2022,DOM,DOM.Iterable --typeRoots ./back/node_modules/@types --types node",
     "test:e2e": "playwright test",
     "test:llm": "node scripts/llm-smoke.mjs",
     "test:eval": "node scripts/eval-llm.mjs",
+    "test:eval:fake": "FAKE_429_TIMES=2 node scripts/fake-openrouter.mjs & echo $! > /tmp/junxef-fake.pid; TEST_API=http://127.0.0.1:4100/api/v1 PORT=3002 OPENROUTER_BASE_URL=http://127.0.0.1:4100/api/v1 OPENROUTER_API_KEY=fake SEARXNG_URL=http://127.0.0.1:4100 node back/dist/main.js & echo $! > /tmp/junxef-back.pid; sleep 4; TEST_API=http://127.0.0.1:3002/api/v1 node scripts/eval-llm.mjs; status=$?; kill $(cat /tmp/junxef-back.pid) $(cat /tmp/junxef-fake.pid) 2>/dev/null || true; exit $status",
     "voices": "node scripts/bootstrap-voices.mjs",
-    "verify": "pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e",
+    "verify": "pnpm build && pnpm typecheck && pnpm lint && pnpm test && pnpm audit --audit-level=moderate && pnpm test:eval:fake && pnpm test:e2e",
     "foundry": "pnpm --filter @junxef/foundry build && node tools/foundry/dist/cli.js"
   },
   "devDependencies": {

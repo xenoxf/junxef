@@ -80,7 +80,7 @@ describe("SseController", () => {
         timeout(1000),
       ),
     );
-    expect(received).toEqual([{ id: "e6", type: "text", data: entries[0].event }]);
+    expect(received).toEqual([{ id: "e6", type: "text", data: entries[0]!.event }]);
     expect(events.read).toHaveBeenCalledWith("conv-1", "e5");
   });
 

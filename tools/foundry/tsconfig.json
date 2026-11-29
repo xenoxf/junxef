@@ -1,4 +1,5 @@
 {
+  "//": "test/** se comprueba desde tsconfig.base.json para no cambiar rootDir=./src del build.",
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",

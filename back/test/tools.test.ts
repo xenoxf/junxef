@@ -132,11 +132,11 @@ describe("tool registry", () => {
       call("plan.write", { goal: "Regatear", steps: [{ title: "Toque", intent: "Mostrar el toque" }] }),
       ctx,
     );
-    expect(plan.data?.steps).toBe(1);
+    expect((plan.data as { steps?: number } | undefined)?.steps).toBe(1);
 
     await registry.execute(call("memory.remember", { key: "nivel", value: "principiante", scope: "learner" }), ctx);
     const recall = await registry.execute(call("memory.recall", { query: "nivel" }), ctx);
-    expect(recall.data?.memories).toHaveLength(1);
+    expect((recall.data as { memories?: unknown[] } | undefined)?.memories).toHaveLength(1);
   });
 
   it("filters recalled memories by scope", async () => {
@@ -153,7 +153,7 @@ describe("tool registry", () => {
     expect(await cache.get("memory:learner:session-1:nivel")).toBe("principiante");
 
     const learner = await registry.execute(call("memory.recall", { scope: "learner" }), ctx);
-    expect(learner.data?.memories).toEqual([
+    expect((learner.data as { memories?: unknown[] } | undefined)?.memories).toEqual([
       { key: "nivel", scope: "learner", value: "principiante" },
     ]);
 
@@ -161,12 +161,12 @@ describe("tool registry", () => {
       call("memory.recall", { query: "nivel", scope: "session" }),
       ctx,
     );
-    expect(byQuery.data?.memories).toEqual([
+    expect((byQuery.data as { memories?: unknown[] } | undefined)?.memories).toEqual([
       { key: "nivel", scope: "session", value: "sesión actual" },
     ]);
 
     const all = await registry.execute(call("memory.recall", {}), ctx);
-    expect(all.data?.memories).toHaveLength(3);
+    expect((all.data as { memories?: unknown[] } | undefined)?.memories).toHaveLength(3);
   });
 
   it("rejects parameters that would be silently discarded", async () => {
@@ -246,7 +246,7 @@ describe("poderes de investigación y matemáticas", () => {
     expect(created.length).toBeGreaterThan(10);
     const plot = created.find((op) => op.op === "entity.create" && op.entity.meta?.component === "functionPlot");
     expect(plot).toBeDefined();
-    expect(result.data?.points).toBeGreaterThan(20);
+    expect((result.data as { points?: number } | undefined)?.points).toBeGreaterThan(20);
   });
 
   it("web.search devuelve resultados con URL citables", async () => {
@@ -261,7 +261,7 @@ describe("poderes de investigación y matemáticas", () => {
     const { registry, ctx } = await setup();
     const result = await registry.execute(call("web.search", { query: "dato actual" }), ctx);
     expect(result.ok).toBe(true);
-    expect(result.data?.results).toHaveLength(1);
+    expect((result.data as { results?: unknown[] } | undefined)?.results).toHaveLength(1);
     vi.unstubAllGlobals();
   });
 });

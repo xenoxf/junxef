@@ -5,8 +5,14 @@
  * Rubric por caso (100 puntos):
  *   done 20 · entidades 10 · narración 10 · sin fallos 20
  *   herramienta específica 20 · evidencia en el mundo 10 · tiempo 10
+ *
+ * Un caso sólo aprueba si llega a 90 Y suma puntos tanto en "herramienta
+ * específica" como en "evidencia": el total por sí solo puede esconder un
+ * falso positivo cuando el modelo nunca llamó la herramienta bajo prueba.
  */
 import { existsSync, readFileSync } from "node:fs";
+
+const THRESHOLD = 90;
 
 if (existsSync(".env")) {
   const env = Object.fromEntries(
@@ -94,23 +100,49 @@ for (const [index, testCase] of CASES.entries()) {
   const failed = steps.filter((event) => !event.result?.ok);
   const seconds = (Date.now() - started) / 1000;
 
-  let score = 0;
-  if (events.some((event) => event.type === "done")) score += 20;
-  if (Object.keys(world.entities ?? {}).length > 0) score += 10;
-  if ((world.narration ?? []).length > 0) score += 10;
-  if (errors.length === 0 && failed.length === 0) score += 20;
-  if (steps.some((event) => event.call?.name === testCase.tool)) score += 20;
-  if (testCase.evidence(world, steps)) score += 10;
-  if (seconds < 120) score += 10;
+  const breakdown = {
+    done: events.some((event) => event.type === "done") ? 20 : 0,
+    entities: Object.keys(world.entities ?? {}).length > 0 ? 10 : 0,
+    narration: (world.narration ?? []).length > 0 ? 10 : 0,
+    "sin fallos": errors.length === 0 && failed.length === 0 ? 20 : 0,
+    "herramienta específica": steps.some(
+      (event) => event.call?.name === testCase.tool || event.call?.name === testCase.tool.replaceAll(".", "_"),
+    )
+      ? 20
+      : 0,
+    evidencia: testCase.evidence(world, steps) ? 10 : 0,
+    tiempo: seconds < 120 ? 10 : 0,
+  };
+  const score = Object.values(breakdown).reduce((sum, points) => sum + points, 0);
+  const hasTool = breakdown["herramienta específica"] > 0;
+  const hasEvidence = breakdown.evidencia > 0;
+  const ok = score >= THRESHOLD && hasTool && hasEvidence;
+  const reasons = [];
+  if (score < THRESHOLD) reasons.push(`total ${score}<${THRESHOLD}`);
+  if (!hasTool) reasons.push(`sin la herramienta ${testCase.tool}`);
+  if (!hasEvidence) reasons.push("sin evidencia en el mundo");
 
   total += score;
-  if (score < 70) failures++;
+  if (!ok) failures++;
+  const detail = Object.entries(breakdown)
+    .map(([key, points]) => `${key}=${points}`)
+    .join(" ");
   console.log(
-    `${score >= 70 ? "PASS" : "FAIL"} ${score}/100 | ${testCase.goal.slice(0, 52)} | ${seconds.toFixed(1)}s | ` +
-      `tool=${testCase.tool} entities=${Object.keys(world.entities ?? {}).length} narration=${(world.narration ?? []).length} ` +
-      `errors=${errors.length} failed=${failed.length}`,
+    `${ok ? "PASS" : "FAIL"} ${score}/100 | ${testCase.goal.slice(0, 52)} | ${seconds.toFixed(1)}s | ${detail}`,
+  );
+  if (!ok) console.log(`  motivos: ${reasons.join("; ")}`);
+  console.log(
+    `  tool=${testCase.tool} entities=${Object.keys(world.entities ?? {}).length} ` +
+      `narration=${(world.narration ?? []).length} cameraZoom=${world.camera?.zoom ?? 1} ` +
+      `cameraCues=${(world.cameraCues ?? []).length} errors=${errors.length} failed=${failed.length}`,
   );
   if (errors.length) console.log("  errors:", errors.map((event) => event.message).slice(0, 2).join(" | "));
+  if (failed.length) {
+    console.log(
+      "  failed:",
+      failed.slice(0, 3).map((event) => `${event.call?.name}: ${event.result?.error?.message}`).join(" | "),
+    );
+  }
 }
 
 const average = Math.round(total / CASES.length);

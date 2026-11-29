@@ -1,4 +1,5 @@
 {
+  "//": "Los tests/eval se comprueban en tsconfig.base.json (root check); incluirlos aquí rompería rootDir=./src durante el build.",
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "module": "CommonJS",
@@ -11,5 +12,5 @@
     "declarationMap": false
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["dist", "node_modules"]
+  "exclude": ["dist", "node_modules", "test", "eval"]
 }

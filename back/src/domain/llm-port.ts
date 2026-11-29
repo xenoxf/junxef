@@ -47,7 +47,7 @@ export interface LlmResponse {
  * to stop the run, so burning more tokens/models is both slow and expensive.
  */
 export class LlmAbortedError extends Error {
-  readonly name = "LlmAbortedError";
+  override readonly name = "LlmAbortedError";
 
   constructor(message = "Generación cancelada") {
     super(message);

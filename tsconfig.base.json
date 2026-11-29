@@ -17,6 +17,27 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "forceConsistentCasingInFileNames": true
-  }
+    "forceConsistentCasingInFileNames": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["front/src/*"]
+    },
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": [
+    "back/eval/**/*.ts",
+    "back/test/**/*.ts",
+    "front/test/**/*.ts",
+    "shared/test/**/*.ts",
+    "tools/foundry/test/**/*.ts",
+    "e2e/**/*.ts",
+    "playwright.config.ts",
+    "scripts/**/*.mjs",
+    "eslint.config.js",
+    "front/node_modules/vite/client.d.ts"
+  ],
+  "exclude": ["**/dist/**", "node_modules/**", "test-results/**", "playwright-report/**"]
 }

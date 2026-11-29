@@ -20,8 +20,8 @@ describe("capabilities", () => {
     );
     expect(capability.enabled).toBe(true);
     const config = opencodeMcpConfig([capability]) as { mcpServers: Record<string, { command: string; args: string[] }> };
-    expect(config.mcpServers.searxng.command).toBe("npx");
-    expect(config.mcpServers.searxng.args).toEqual(["-y", "mcp-searxng"]);
+    expect(config.mcpServers.searxng?.command).toBe("npx");
+    expect(config.mcpServers.searxng?.args).toEqual(["-y", "mcp-searxng"]);
   });
 
   it("respeta URLs hosted y excluye capacidades solo de app", () => {

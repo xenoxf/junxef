@@ -18,7 +18,7 @@ const record: ConversationRecord = {
 
 const fakeDb = (rows: unknown[] = []) => ({
   kind: "postgres" as const,
-  query: vi.fn(async () => rows),
+  query: vi.fn(async (_sql: string, _params?: readonly unknown[]) => rows),
   ping: async () => true,
   close: async () => undefined,
 });

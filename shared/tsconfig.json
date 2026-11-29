@@ -1,4 +1,5 @@
 {
+  "//": "shared/test/** se comprueba en tsconfig.base.json; aquí rootDir=./src es necesario para emitir dist/esm y dist/cjs.",
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist/esm",

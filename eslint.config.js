@@ -33,4 +33,22 @@ export default tseslint.config(
     files: ["**/*.js", "**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
+  {
+    // `no-only-tests/no-only` without adding a dependency: any `.only()` call
+    // silences the rest of a Vitest/Jest/Playwright suite in CI.
+    files: ["**/*.{test,spec}.{ts,tsx,js,mjs}", "**/test/**/*.{ts,tsx,js,mjs}", "**/e2e/**/*.{ts,tsx,js,mjs}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.property.name='only']",
+          message: "No dejes pruebas .only: bloquea el resto de la suite.",
+        },
+        {
+          selector: "CallExpression[callee.property.name='skip']",
+          message: "No dejes pruebas .skip: silencia casos en CI.",
+        },
+      ],
+    },
+  },
 );
