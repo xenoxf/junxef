@@ -37,6 +37,9 @@ const readCsrf = (): string => {
   return match?.[1] ?? "";
 };
 
+export const CONNECTION_ERROR_MESSAGE =
+  "No se pudo conectar con el servidor. Comprueba que el backend esté en marcha.";
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   const headers = new Headers(init?.headers);
@@ -56,7 +59,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch (cause) {
     logError("api", `${method} ${path} → sin conexión`, cause);
-    throw new Error("No se pudo conectar con el servidor. Comprueba que el backend esté en marcha.");
+    throw new Error(CONNECTION_ERROR_MESSAGE);
   }
   const elapsed = Math.round(performance.now() - started);
   log("api", `${method} ${path} → ${response.status} (${elapsed} ms)`);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { listComponents, type ComponentSummary } from "../api/client";
+import { notifyError } from "../lib/notify";
 import { useAppStore } from "../store/useAppStore";
 
 interface Props {
@@ -8,7 +9,7 @@ interface Props {
 
 export function ComponentPalette({ onPick }: Props) {
   const [components, setComponents] = useState<ComponentSummary[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const authChecked = useAppStore((state) => state.authChecked);
 
@@ -20,12 +21,17 @@ export function ComponentPalette({ onPick }: Props) {
         if (active) setComponents(items);
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : String(cause));
+        if (active) {
+          notifyError("No se pudieron cargar los componentes", {
+            description: cause instanceof Error ? cause.message : String(cause),
+            onRetry: () => setReloadKey((key) => key + 1),
+          });
+        }
       });
     return () => {
       active = false;
     };
-  }, [authChecked]);
+  }, [authChecked, reloadKey]);
 
   return (
     <div className="palette">
@@ -41,7 +47,6 @@ export function ComponentPalette({ onPick }: Props) {
           </button>
         ))}
       </div>
-      {error && <div className="palette-error">{error}</div>}
     </div>
   );
 }

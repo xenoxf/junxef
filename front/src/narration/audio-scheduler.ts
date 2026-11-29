@@ -210,13 +210,14 @@ export class AudioScheduler {
     private readonly onCaption: (text: string | null) => void,
     private readonly rate: () => number,
     private readonly onWords?: (timings: WordTiming[], text: string, startMs: number) => void,
+    private readonly onError?: (error: Error) => void,
   ) {
     this.rateValue = this.rate();
   }
 
   connect(token: string): () => void {
     log("audio", "conectando scheduler");
-    this.disconnectFn = this.socket.connect(token, (event) => this.handle(event));
+    this.disconnectFn = this.socket.connect(token, (event) => this.handle(event), this.onError);
     return this.disconnectFn;
   }
 

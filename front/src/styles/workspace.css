@@ -130,25 +130,6 @@
 .lesson-transcript li + li { border-top: 1px solid var(--line); }
 .transcript-time { flex: 0 0 auto; font-variant-numeric: tabular-nums; opacity: 0.6; }
 
-.space-error {
-  position: absolute; z-index: 6; left: 50%; bottom: 152px;
-  transform: translateX(-50%);
-  display: flex; align-items: center; gap: 14px;
-  margin: 0; width: max-content; max-width: min(60ch, calc(100% - 48px));
-  padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
-  background: var(--raised); color: var(--ink);
-  font-size: 13px; line-height: 1.5;
-  box-shadow: 0 8px 28px rgba(18, 24, 21, 0.08);
-  animation: fade-up 260ms var(--ease) both;
-}
-.space-error button {
-  flex: 0 0 auto; padding: 6px 14px;
-  border: none; border-radius: 999px;
-  background: var(--ink); color: var(--paper);
-  font-size: 12px; font-weight: 500;
-}
-.space-error button:hover { opacity: 0.84; }
-
 .composer {
   position: absolute; z-index: 7; left: 50%; bottom: 28px;
   transform: translateX(-50%);
@@ -221,7 +202,7 @@
   .selection-bar { max-width: calc(100% - 180px); }
 }
 @media (max-width: 560px) {
-  .space-caption, .space-error { max-width: calc(100% - 24px); }
+  .space-caption { max-width: calc(100% - 24px); }
   .composer, .suggestions { width: calc(100% - 24px); }
   .empty-state { top: 38%; }
 }

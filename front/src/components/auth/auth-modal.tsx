@@ -4,6 +4,7 @@ import type { AuthMode } from "../../store/useAppStore";
 import { authApi, conversationsApi } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
 import { log, logError } from "../../debug/log";
+import { notifyError } from "../../lib/notify";
 import { CloseIcon } from "../../ui/icons";
 
 interface Props {
@@ -38,7 +39,6 @@ export function AuthModal({ mode, onClose }: Props) {
   const [code, setCode] = useState("");
   const [codeRequested, setCodeRequested] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -81,7 +81,6 @@ export function AuthModal({ mode, onClose }: Props) {
     event.preventDefault();
     log("auth", `enviando formulario · ${current}`);
     setBusy(true);
-    setError(null);
     setNotice(null);
     try {
       if (current === "login") {
@@ -113,7 +112,14 @@ export function AuthModal({ mode, onClose }: Props) {
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       logError("auth", `falló ${current} · ${message}`, cause);
-      setError(message);
+      notifyError(
+        current === "login"
+          ? "No se pudo entrar"
+          : current === "register"
+            ? "No se pudo crear la cuenta"
+            : "No se pudo recuperar el acceso",
+        { description: message },
+      );
     } finally {
       log("auth", "formulario finalizado");
       setBusy(false);
@@ -185,8 +191,6 @@ export function AuthModal({ mode, onClose }: Props) {
             />
           )}
 
-          {error && <p className="auth-error" role="alert" aria-live="polite">{error}</p>}
-
           <button type="submit" className="auth-submit" disabled={busy}>
             {busy && <span className="progress-indicator" aria-hidden="true" />}
             {busy
@@ -202,11 +206,11 @@ export function AuthModal({ mode, onClose }: Props) {
         <div className="auth-switch">
           {current === "login" ? (
             <>
-              <button type="button" onClick={() => { setCurrent("register"); setError(null); }}>Crear cuenta</button>
-              <button type="button" onClick={() => { setCurrent("reset"); setError(null); }}>Olvidé mi contraseña</button>
+              <button type="button" onClick={() => setCurrent("register")}>Crear cuenta</button>
+              <button type="button" onClick={() => setCurrent("reset")}>Olvidé mi contraseña</button>
             </>
           ) : (
-            <button type="button" onClick={() => { setCurrent("login"); setError(null); }}>Ya tengo cuenta</button>
+            <button type="button" onClick={() => setCurrent("login")}>Ya tengo cuenta</button>
           )}
         </div>
       </div>

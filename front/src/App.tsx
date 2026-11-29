@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   authApi,
+  CONNECTION_ERROR_MESSAGE,
   conversationsApi,
   getWorld,
   subscribeToEvents,
   uploadSnapshot,
   worldApi,
 } from "./api/client";
+import { notifyError, notifyInfo, notifySuccess } from "./lib/notify";
 import type { Conversation, User } from "./api/client";
 import { createStage } from "./scene/create-stage";
 import { isPiperWebEnabled, setPiperWebEnabled } from "./narration/piper-web";
@@ -19,7 +21,6 @@ import type { LessonActions } from "./components/sidebar";
 import {
   Composer,
   EmptyState,
-  ErrorNotice,
   LessonCaption,
   LessonPlayer,
   LessonTranscript,
@@ -29,8 +30,7 @@ import {
   toTranscript,
 } from "./workspace";
 import { log, logDev, logError } from "./debug/log";
-import { Toaster, ToastAction } from "./components/ui/toaster";
-import { toast } from "./hooks/use-toast";
+import { Toaster } from "./components/ui/toaster";
 import { hasActiveRun, useAppStore } from "./store/useAppStore";
 import "./styles.css";
 
@@ -39,7 +39,10 @@ interface BootResult {
   guestCreated: boolean;
   items: Conversation[];
   error: string | null;
+  historyError: string | null;
 }
+
+const errorMessage = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause);
 
 // StrictMode mounts the app twice in development. Memoise the one-time boot so
 // we don't create two guest sessions and two history requests on every reload.
@@ -51,6 +54,7 @@ function loadInitialData(): Promise<BootResult> {
     let user: User | null = null;
     let guestCreated = false;
     let error: string | null = null;
+    let historyError: string | null = null;
     try {
       user = (await authApi.me()).user;
       log("auth", `sesión de usuario · ${user.email}`);
@@ -62,7 +66,7 @@ function loadInitialData(): Promise<BootResult> {
         guestCreated = true;
       } catch (cause) {
         logError("auth", "no se pudo crear sesión de invitado", cause);
-        error = "No se pudo conectar con el servidor. Comprueba que el backend esté en marcha.";
+        error = errorMessage(cause);
       }
     }
     let items: Conversation[] = [];
@@ -71,14 +75,14 @@ function loadInitialData(): Promise<BootResult> {
       log("app", `historial cargado · ${items.length} lecciones`);
     } catch (cause) {
       logError("app", "no se pudo cargar el historial", cause);
+      historyError = errorMessage(cause);
     }
-    return { user, guestCreated, items, error };
+    return { user, guestCreated, items, error, historyError };
   })();
   return bootPromise;
 }
 
 const SPEEDS = [1, 1.25, 1.5];
-const errorMessage = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause);
 const formatTime = (ms: number): string => {
   const total = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
@@ -97,7 +101,6 @@ export function App() {
   const conversationId = useAppStore((state) => state.conversationId);
   const world = useAppStore((state) => state.world);
   const caption = useAppStore((state) => state.caption);
-  const error = useAppStore((state) => state.error);
   const status = useAppStore((state) => state.status);
   const authModal = useAppStore((state) => state.authModal);
   const rate = useAppStore((state) => state.rate);
@@ -154,6 +157,7 @@ export function App() {
     (text) => useAppStore.getState().setCaption(text ?? ""),
     () => useAppStore.getState().rate,
     (timings, text, startMs) => setWordData({ timings, text, startMs }),
+    (cause) => notifyInfo("Narración no disponible", errorMessage(cause)),
   );
 
   const runIsActive = () => {
@@ -219,29 +223,62 @@ export function App() {
     const current = useAppStore.getState().conversations.find((item) => item.id === id);
     const title = window.prompt("Título de la lección", current?.title ?? current?.lastGoal ?? "");
     if (!title?.trim()) return;
-    await conversationsApi.rename(id, title.trim());
-    await refreshLessons();
+    try {
+      await conversationsApi.rename(id, title.trim());
+      await refreshLessons();
+      notifySuccess("Lección renombrada");
+    } catch (cause) {
+      logError("ui", "no se pudo renombrar la lección", cause);
+      notifyError("No se pudo renombrar la lección", { description: errorMessage(cause) });
+    }
   };
 
   const archiveLesson = async (id: string, archived: boolean): Promise<void> => {
-    await conversationsApi.setArchived(id, archived);
-    await refreshLessons();
+    try {
+      await conversationsApi.setArchived(id, archived);
+      await refreshLessons();
+      notifySuccess(archived ? "Lección archivada" : "Lección restaurada");
+    } catch (cause) {
+      logError("ui", "no se pudo cambiar el estado de la lección", cause);
+      notifyError("No se pudo cambiar el estado de la lección", { description: errorMessage(cause) });
+    }
   };
 
   const deleteLesson = async (id: string): Promise<void> => {
     if (!window.confirm("¿Eliminar esta lección y su historial?")) return;
-    await conversationsApi.remove(id);
-    await refreshLessons();
+    try {
+      await conversationsApi.remove(id);
+      await refreshLessons();
+      notifySuccess("Lección eliminada");
+    } catch (cause) {
+      logError("ui", "no se pudo eliminar la lección", cause);
+      notifyError("No se pudo eliminar la lección", { description: errorMessage(cause) });
+    }
   };
 
   useEffect(() => {
     let active = true;
     log("app", "arrancando");
-    void loadInitialData().then(({ user: current, guestCreated, items, error: bootError }) => {
+    void loadInitialData().then(({ user: current, guestCreated, items, error: bootError, historyError }) => {
       if (!active) return;
       if (current) useAppStore.getState().setUser(current);
       else if (guestCreated) useAppStore.getState().setGuest(true);
-      if (bootError) useAppStore.getState().setError(bootError);
+      if (bootError) {
+        useAppStore.getState().setError(bootError);
+        const isConnectionError = bootError === CONNECTION_ERROR_MESSAGE;
+        notifyError(
+          isConnectionError ? "No se pudo conectar con el servidor" : "No se pudo iniciar la sesión",
+          {
+            description: isConnectionError ? "Comprueba que el backend esté en marcha." : bootError,
+            onRetry: () => window.location.reload(),
+          },
+        );
+      } else if (historyError) {
+        notifyError("No se pudo cargar el historial de lecciones", {
+          description: historyError,
+          onRetry: () => window.location.reload(),
+        });
+      }
       useAppStore.getState().setConversations(items);
     });
     return () => {
@@ -265,6 +302,7 @@ export function App() {
       if (response?.world) useAppStore.getState().setWorld(response.world);
     } catch (cause) {
       logError("stage", "no se pudo aplicar el cambio del usuario", cause);
+      notifyError("No se pudo guardar el cambio en la escena", { description: errorMessage(cause) });
     }
   };
 
@@ -351,7 +389,13 @@ export function App() {
     };
     mountStageRef.current = mountStage;
     const initial = useAppStore.getState().world?.renderer ?? "svg";
-    void mountStage(initial).catch((cause) => logError("stage", "no se pudo crear el escenario", cause));
+    void mountStage(initial).catch((cause) => {
+      logError("stage", "no se pudo crear el escenario", cause);
+      notifyError("No se pudo preparar el escenario", {
+        description: errorMessage(cause),
+        onRetry: () => window.location.reload(),
+      });
+    });
     return () => {
       cancelled = true;
       tickUnsub.current?.();
@@ -365,9 +409,10 @@ export function App() {
   useEffect(() => {
     if (world) {
       if (stageKind.current !== world.renderer) {
-        void mountStageRef.current(world.renderer).catch((cause) =>
-          logError("stage", "no se pudo cambiar el renderer", cause),
-        );
+        void mountStageRef.current(world.renderer).catch((cause) => {
+          logError("stage", "no se pudo cambiar el renderer", cause);
+          notifyError("No se pudo cambiar el escenario", { description: errorMessage(cause) });
+        });
       }
       stage.current?.render(world);
       scheduler.current?.setWorld(world);
@@ -445,8 +490,13 @@ export function App() {
       log("conversación", `mundo cargado · ${loaded ? `r${loaded.revision}` : "vacío"}`);
       if (loaded) useAppStore.getState().setWorld(loaded);
     } catch (cause) {
+      const message = errorMessage(cause);
       logError("conversación", "no se pudo cargar el mundo", cause);
-      useAppStore.getState().setError("No se pudo cargar la lección.");
+      useAppStore.getState().setError(message);
+      notifyError("No se pudo cargar la lección", {
+        description: message,
+        onRetry: () => void openConversation(id),
+      });
     }
     if (window.innerWidth <= 900) setSidebarOpen(false);
   };
@@ -557,25 +607,16 @@ export function App() {
             current.setError(event.message);
             // Terminal event: release the stream and the narration socket.
             teardownRun();
-            toast({
-              variant: "destructive",
-              title: "No se pudo generar la lección",
+            notifyError("No se pudo generar la lección", {
               description: event.message,
-              action: event.retryable ? (
-                <ToastAction altText="Reintentar generación" onClick={retryRun}>
-                  Reintentar
-                </ToastAction>
-              ) : undefined,
+              onRetry: event.retryable ? retryRun : undefined,
+              retryLabel: "Reintentar generación",
             });
           }
           if (event.type === "done") {
             log("run", `terminado · r${event.revision}`);
             useAppStore.getState().setStatus("done");
-            toast({
-              variant: "success",
-              title: "Lección lista",
-              description: "Ya puedes reproducir la explicación.",
-            });
+            notifySuccess("Lección lista", "Ya puedes reproducir la explicación.");
             void fetchWorld(id)
               .catch((cause) => logError("run", "falló la carga final del world", cause))
               .finally(() => {
@@ -606,7 +647,7 @@ export function App() {
           const message = "Se perdió la conexión con la lección. Inténtalo de nuevo.";
           useAppStore.getState().setError(message);
           teardownRun();
-          toast({ variant: "destructive", title: "Conexión perdida", description: message });
+          notifyError("Conexión perdida", { description: message, onRetry: retryRun });
         },
         useAppStore.getState().eventCursor,
         () => log("sse", "stream listo"),
@@ -616,7 +657,7 @@ export function App() {
       logError("composer", `falló el envío · ${message}`, cause);
       useAppStore.getState().setError(message);
       teardownRun();
-      toast({ variant: "destructive", title: "No se pudo enviar el mensaje", description: message });
+      notifyError("No se pudo enviar el mensaje", { description: message, onRetry: retryRun });
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -646,14 +687,19 @@ export function App() {
     useAppStore.getState().setEventCursor(undefined);
     useAppStore.getState().resetSession();
     void ensureConversation().catch((cause) => {
+      const message = errorMessage(cause);
       logError("ui", "no se pudo crear la conversación", cause);
-      useAppStore.getState().setError(errorMessage(cause));
+      useAppStore.getState().setError(message);
+      notifyError("No se pudo crear la lección", { description: message, onRetry: startNewLesson });
     });
   };
 
   const changeQuery = (query: string) => {
     setLessonQuery(query);
-    void refreshLessons(query).catch((cause) => logError("ui", "no se pudo buscar lecciones", cause));
+    void refreshLessons(query).catch((cause) => {
+      logError("ui", "no se pudo buscar lecciones", cause);
+      notifyError("No se pudo buscar lecciones", { description: errorMessage(cause) });
+    });
   };
 
   const toggleArchived = () => {
@@ -661,7 +707,10 @@ export function App() {
     setShowArchived(next);
     void conversationsApi.list(lessonQuery, next)
       .then((items) => useAppStore.getState().setConversations(items))
-      .catch((cause) => logError("ui", "no se pudo filtrar el historial", cause));
+      .catch((cause) => {
+        logError("ui", "no se pudo filtrar el historial", cause);
+        notifyError("No se pudo filtrar el historial", { description: errorMessage(cause) });
+      });
   };
 
   const logout = async () => {
@@ -670,6 +719,7 @@ export function App() {
       await authApi.logout();
     } catch (cause) {
       logError("auth", "falló el logout", cause);
+      notifyError("No se pudo cerrar la sesión", { description: errorMessage(cause) });
     } finally {
       teardownRun();
       useAppStore.getState().reset();
@@ -680,6 +730,10 @@ export function App() {
         log("auth", "sesión de invitado restaurada");
       } catch (cause) {
         logError("auth", "no se pudo restaurar la sesión de invitado", cause);
+        notifyError("No se pudo iniciar la sesión de invitado", {
+          description: errorMessage(cause),
+          onRetry: () => void logout(),
+        });
       }
     }
   };
@@ -792,8 +846,6 @@ export function App() {
             onClear={() => stage.current?.clearSelection?.()}
           />
         )}
-
-        {error && <ErrorNotice message={error} onRetry={retryRun} />}
 
         <Composer
           draft={draft}
