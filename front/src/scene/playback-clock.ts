@@ -1,9 +1,56 @@
 import gsap from "gsap";
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+let motionQuery: MediaQueryList | null = null;
+const motionListeners = new Set<(reduced: boolean) => void>();
+
+function query(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  motionQuery ??= window.matchMedia(REDUCED_MOTION_QUERY);
+  return motionQuery;
+}
+
+/** True when the user asked the OS/browser to minimize animation. */
+export function prefersReducedMotion(): boolean {
+  return query()?.matches ?? false;
+}
+
+/** GSAP keeps its ticker (the lesson clock needs it) but stops animating on its own. */
+function syncGsapWithMotionPreference(): void {
+  if (prefersReducedMotion()) gsap.globalTimeline.pause();
+  else gsap.globalTimeline.resume();
+}
+
+/** Subscribe to OS motion preference changes; returns an unsubscribe function. */
+export function onReducedMotionChange(listener: (reduced: boolean) => void): () => void {
+  const handleChange = (): void => listener(prefersReducedMotion());
+  motionListeners.add(handleChange);
+  const media = query();
+  if (media) {
+    if (typeof media.addEventListener === "function") media.addEventListener("change", handleChange);
+    else media.addListener(handleChange);
+  }
+  return () => {
+    motionListeners.delete(handleChange);
+    if (media) {
+      if (typeof media.removeEventListener === "function") media.removeEventListener("change", handleChange);
+      else media.removeListener(handleChange);
+    }
+  };
+}
+
+onReducedMotionChange(syncGsapWithMotionPreference);
+syncGsapWithMotionPreference();
+
 /**
  * One clock for the whole lesson. GSAP timelines are seeked by this clock
  * instead of running on their own, so animations, camera moves and narration
  * cues stay in sync when the user changes speed or seeks.
+ *
+ * This is the only authority for time. Consumers (including AudioScheduler)
+ * are slaves: they receive time/playing via sync() or onTick() and never keep
+ * an independent running timer of their own.
  */
 export class PlaybackClock {
   private time = 0;
@@ -28,6 +75,10 @@ export class PlaybackClock {
 
   setRate(rate: number): void {
     this.speed = Number.isFinite(rate) && rate > 0 ? rate : 1;
+  }
+
+  rate(): number {
+    return this.speed;
   }
 
   play(): void {

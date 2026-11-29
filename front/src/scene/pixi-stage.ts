@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
+import { Application, Container, FederatedPointerEvent, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
 import gsap from "gsap";
 import {
   DESIGN_TOKENS,
@@ -8,8 +8,9 @@ import {
   type Entity,
   type World,
 } from "@junxef/shared";
-import type { Stage } from "./stage";
-import { PlaybackClock } from "./playback-clock";
+import type { Stage, StageInteraction } from "./stage";
+import { SvgStage, sanitizeSvgMarkup } from "./svg-stage";
+import { PlaybackClock, prefersReducedMotion } from "./playback-clock";
 
 const toColor = (value: string | undefined, fallback = 0xffffff): number => {
   if (!value) return fallback;
@@ -106,6 +107,13 @@ const easeFor = (easing?: string): string => {
   }
 };
 
+interface Camera {
+  x: number;
+  y: number;
+  zoom: number;
+  rotation: number;
+}
+
 /** WebGL stage for particle-heavy or high-count scenes. */
 export class PixiStage implements Stage {
   readonly kind = "pixi" as const;
@@ -116,34 +124,101 @@ export class PixiStage implements Stage {
   private pending: World | null = null;
   private master: gsap.core.Timeline | null = null;
   private readonly targets = new Map<string, Target>();
-  private readonly clock = new PlaybackClock();
+  private readonly clock: PlaybackClock;
+  private readonly ownsClock: boolean;
   private readonly unsubscribe: () => void;
+  private readonly camera: Camera = { x: 0, y: 0, zoom: 1, rotation: 0 };
+  private interaction: StageInteraction | null = null;
+  private selectedId: string | null = null;
+  private drag: { id: string; startX: number; startY: number; originX: number; originY: number } | null = null;
+  private pan: { startX: number; startY: number; cameraX: number; cameraY: number } | null = null;
+  private lastTap: { id: string; at: number } | null = null;
+  private domEventsAttached = false;
+  /** SVG stage used when WebGL cannot start. Shares this stage's clock. */
+  private fallback: SvgStage | null = null;
 
-  constructor() {
+  constructor(clock?: PlaybackClock) {
+    this.clock = clock ?? new PlaybackClock();
+    this.ownsClock = !clock;
     this.unsubscribe = this.clock.onTick((timeMs) => {
-      this.master?.seek(timeMs / 1000);
+      if (!this.fallback) this.master?.seek(timeMs / 1000);
     });
+  }
+
+  /** Callers can show a small badge; the scene container never shows an error string. */
+  get degraded(): boolean {
+    return this.fallback !== null;
+  }
+
+  setInteraction(handlers: StageInteraction): void {
+    this.interaction = handlers;
+    this.fallback?.setInteraction(handlers);
+  }
+
+  clearSelection(): void {
+    if (this.fallback) {
+      this.fallback.clearSelection();
+      return;
+    }
+    this.select(null);
   }
 
   mount(container: HTMLElement): void {
     this.container = container;
+    if (this.fallback) {
+      this.fallback.mount(container);
+      return;
+    }
     void this.init().catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      container.textContent = `No se pudo iniciar WebGL: ${message}`;
+      logFallback(error);
+      this.activateFallback();
     });
   }
 
+  private activateFallback(): void {
+    if (this.fallback || !this.container) return;
+    const fallback = new SvgStage(this.clock);
+    this.fallback = fallback;
+    if (this.interaction) fallback.setInteraction(this.interaction);
+    if (this.app) {
+      this.detachDomEvents();
+      this.app.destroy(true, { children: true });
+      this.app = null;
+    }
+    fallback.mount(this.container);
+    const world = this.world ?? this.pending;
+    if (world) {
+      const time = this.clock.timeMs();
+      const playing = this.clock.isPlaying();
+      fallback.render(world);
+      fallback.seek(time);
+      if (playing) fallback.play();
+      else fallback.pause();
+    }
+    this.pending = null;
+  }
+
   private async init(): Promise<void> {
-    if (this.app || !this.container) return;
+    if (this.app || !this.container || this.fallback) return;
     const app = new Application();
     await app.init({
       resizeTo: this.container,
-      background: 0x0b1220,
+      // CSS colours are understood by Pixi's Color; keeps the SVG background.
+      background: this.world?.viewport.background ?? 0x0b1220,
       antialias: true,
+      // Required so canvas.toDataURL() returns the rendered frame in capture().
+      preserveDrawingBuffer: true,
+      // Canvas 2D cannot render this scene faithfully; fall back to SVG instead.
+      preference: "webgl",
     });
+    if (!this.container || this.fallback) {
+      app.destroy(true, { children: true });
+      return;
+    }
     this.container.appendChild(app.canvas);
     app.stage.addChild(this.scene);
     this.app = app;
+    this.attachDomEvents(app.canvas as HTMLCanvasElement);
     if (this.pending) {
       const world = this.pending;
       this.pending = null;
@@ -155,16 +230,28 @@ export class PixiStage implements Stage {
     this.world = world;
     this.clock.setLoop(world.timeline.loop ?? false);
     this.clock.setDuration(Math.max(world.timeline.durationMs, worldDurationMs(world)));
+    if (this.fallback) {
+      this.fallback.render(world);
+      return;
+    }
     if (!this.app) {
       this.pending = world;
       return;
     }
     const previous = this.clock.timeMs();
+    const previousSelection = this.selectedId;
     this.master?.kill();
     this.scene.removeChildren().forEach((child) => child.destroy({ children: true }));
     this.targets.clear();
+    this.drag = null;
+    this.pan = null;
     this.scene.position.set(0, 0);
     this.scene.scale.set(1);
+    // Camera cues always rewrite rotation, but a world without cues (or a
+    // reused stage) must not inherit a stale rotation from the previous world.
+    this.scene.rotation = 0;
+    this.scene.pivot.set(0, 0);
+    this.app.renderer.background.color = world.viewport.background;
 
     const layerNames = [...world.layers];
     for (const entity of Object.values(world.entities)) {
@@ -194,16 +281,38 @@ export class PixiStage implements Stage {
 
     const master = gsap.timeline({ paused: true });
     for (const entity of Object.values(world.entities)) {
-      this.addAnimations(entity, master, this.targets.get(entity.id), world);
-      for (const part of Object.values(entity.parts ?? {})) {
-        const target = this.targets.get(`${entity.id}::part:${part.meta?.role ?? part.id}`) ?? this.targets.get(part.id);
-        this.addAnimations(part, master, target, world);
+      for (const animation of entity.meta?.animations ?? []) {
+        const key = animation.part
+          ? this.partTargetKey(entity.id, animation.part) ?? entity.id
+          : entity.id;
+        const target = this.targets.get(key);
+        if (target) this.addAnimation(animation, target, master, world);
+      }
+      for (const [partKey, part] of Object.entries(entity.parts ?? {})) {
+        for (const animation of part.meta?.animations ?? []) {
+          const key = this.partTargetKey(
+            entity.id,
+            animation.part ?? partKey ?? part.meta?.role ?? part.id,
+          ) ?? (part.id && this.targets.has(part.id) ? part.id : null);
+          const target = key ? this.targets.get(key) : undefined;
+          if (target) this.addAnimation(animation, target, master, world);
+        }
       }
     }
     this.buildCamera(world, master);
     master.seek(previous / 1000);
     this.master = master;
     this.clock.seek(Math.min(previous, this.clock.durationMs()));
+    this.select(previousSelection);
+  }
+
+  /** Same key used by renderEntity() when registering parts. */
+  private partTargetKey(ownerId: string, name: string | undefined): string | null {
+    if (!name) return null;
+    const direct = `${ownerId}::part:${name}`;
+    if (this.targets.has(direct)) return direct;
+    if (this.targets.has(name)) return name;
+    return null;
   }
 
   private renderEntity(
@@ -216,26 +325,46 @@ export class PixiStage implements Stage {
     visited.add(entity.id);
     const node = new Container();
     node.label = entity.id;
+    node.eventMode = "static";
+    node.cursor = "pointer";
+    node.on("pointerdown", (event: FederatedPointerEvent) => this.onEntityPointerDown(event, entity.id));
     parent.addChild(node);
     const target: Target = { node, proxy: proxyOf(entity), base: proxyOf(entity) };
     this.targets.set(entity.id, target);
     this.apply(target);
     this.draw(entity, node);
+    this.setHitArea(node);
 
     for (const [partKey, part] of Object.entries(entity.parts ?? {})) {
       const partNode = new Container();
       partNode.label = partKey;
+      partNode.eventMode = "static";
+      partNode.cursor = "pointer";
+      partNode.on("pointerdown", (event: FederatedPointerEvent) => this.onEntityPointerDown(event, entity.id));
       node.addChild(partNode);
       const partTarget: Target = { node: partNode, proxy: proxyOf(part), base: proxyOf(part) };
       this.targets.set(`${entity.id}::part:${partKey}`, partTarget);
       if (part.id) this.targets.set(part.id, partTarget);
       this.apply(partTarget);
       this.draw(part, partNode);
+      this.setHitArea(partNode);
     }
 
     for (const child of Object.values(world.entities)) {
       if (child.parentId === entity.id) this.renderEntity(child, node, world, visited);
     }
+  }
+
+  private setHitArea(node: Container): void {
+    const bounds = node.getLocalBounds();
+    const width = Math.max(24, bounds.width);
+    const height = Math.max(24, bounds.height);
+    node.hitArea = new Rectangle(
+      bounds.width > 0 ? bounds.x : -width / 2,
+      bounds.height > 0 ? bounds.y : -height / 2,
+      width,
+      height,
+    );
   }
 
   private draw(entity: Entity, node: Container): void {
@@ -317,7 +446,9 @@ export class PixiStage implements Stage {
         attachImage(node, geometry.url, 160, 100);
         return;
       case "svg": {
-        const encoded = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(geometry.markup)))}`;
+        const clean = sanitizeSvgMarkup(geometry.markup);
+        if (!clean) return;
+        const encoded = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(clean)))}`;
         attachImage(node, encoded, 160, 100);
         return;
       }
@@ -332,18 +463,6 @@ export class PixiStage implements Stage {
     target.node.alpha = target.proxy.opacity;
   }
 
-  private addAnimations(
-    entity: Entity,
-    master: gsap.core.Timeline,
-    target: Target | undefined,
-    world: World,
-  ): void {
-    if (!target) return;
-    for (const animation of entity.meta?.animations ?? []) {
-      this.addAnimation(animation, target, master, world);
-    }
-  }
-
   private addAnimation(
     animation: Animation,
     target: Target,
@@ -354,6 +473,13 @@ export class PixiStage implements Stage {
     const keyframes = [...animation.keyframes].sort((a, b) => a.t - b.t);
     if (keyframes.length === 0) return;
     const base = target.base[property];
+    if (prefersReducedMotion()) {
+      // Reduced motion: no GSAP tween, apply the final pose immediately.
+      const last = keyframes.at(-1)!;
+      target.proxy[property] = last.value;
+      this.apply(target);
+      return;
+    }
     if (keyframes[0]!.t > 0) keyframes.unshift({ t: 0, value: base });
     const durationMs = Math.max(animation.durationMs, keyframes.at(-1)?.t ?? 0, 1);
     const lessonDuration = Math.max(world.timeline.durationMs, worldDurationMs(world));
@@ -382,15 +508,17 @@ export class PixiStage implements Stage {
 
   private buildCamera(world: World, master: gsap.core.Timeline): void {
     const cues = [...world.cameraCues].sort((a, b) => a.atMs - b.atMs);
-    const proxy = {
+    const proxy: Camera = {
       x: cues.length > 0 ? world.viewport.width / 2 : world.camera.x,
       y: cues.length > 0 ? world.viewport.height / 2 : world.camera.y,
       zoom: cues.length > 0 ? 1 : world.camera.zoom,
       rotation: cues.length > 0 ? 0 : world.camera.rotation,
     };
-    const apply = () => {
-      const width = world.viewport.width / proxy.zoom;
-      const height = world.viewport.height / proxy.zoom;
+    const apply = (): void => {
+      this.camera.x = proxy.x;
+      this.camera.y = proxy.y;
+      this.camera.zoom = proxy.zoom;
+      this.camera.rotation = proxy.rotation;
       this.scene.scale.set(proxy.zoom);
       this.scene.position.set(
         world.viewport.width / 2 - proxy.x * proxy.zoom,
@@ -398,9 +526,16 @@ export class PixiStage implements Stage {
       );
       this.scene.rotation = (proxy.rotation * Math.PI) / 180;
       this.scene.pivot.set(0, 0);
-      void width;
-      void height;
     };
+    if (prefersReducedMotion() && cues.length > 0) {
+      const final = cues.at(-1)!;
+      proxy.x = final.x;
+      proxy.y = final.y;
+      proxy.zoom = final.zoom;
+      proxy.rotation = final.rotation;
+      apply();
+      return;
+    }
     apply();
     for (const cue of cues) {
       const at = cue.atMs / 1000;
@@ -425,15 +560,132 @@ export class PixiStage implements Stage {
     }
   }
 
+  private select(id: string | null): void {
+    this.selectedId = id;
+    for (const [key, target] of this.targets) {
+      if (key.includes("::part:")) continue;
+      target.node.tint = key === id ? 0xffd166 : 0xffffff;
+    }
+    this.interaction?.onSelect?.(id);
+  }
+
+  private readonly onEntityPointerDown = (event: FederatedPointerEvent, id: string): void => {
+    event.stopPropagation();
+    const entity = this.world?.entities[id];
+    if (!entity) return;
+    this.select(id);
+    this.drag = {
+      id,
+      startX: event.global.x,
+      startY: event.global.y,
+      originX: entity.transform.x,
+      originY: entity.transform.y,
+    };
+    const now = performance.now();
+    if (this.lastTap?.id === id && now - this.lastTap.at < 350) {
+      this.lastTap = null;
+      this.interaction?.onExplain?.(id);
+    } else {
+      this.lastTap = { id, at: now };
+    }
+  };
+
+  private unrotate(dx: number, dy: number): { x: number; y: number } {
+    const radians = (-this.camera.rotation * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
+  }
+
+  /** Pixi types the canvas as ICanvas; the DOM APIs we need are on HTMLCanvasElement. */
+  private domCanvas(): HTMLCanvasElement | null {
+    return (this.app?.canvas as HTMLCanvasElement | undefined) ?? null;
+  }
+
+  private attachDomEvents(canvas: HTMLCanvasElement): void {
+    if (this.domEventsAttached) return;
+    canvas.addEventListener("pointerdown", this.onCanvasPointerDown);
+    canvas.addEventListener("pointermove", this.onCanvasPointerMove);
+    canvas.addEventListener("pointerup", this.onCanvasPointerUp);
+    canvas.addEventListener("pointercancel", this.onCanvasPointerUp);
+    canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    canvas.addEventListener("webglcontextlost", this.onContextLost);
+    this.domEventsAttached = true;
+  }
+
+  private detachDomEvents(): void {
+    const canvas = this.domCanvas();
+    if (canvas && this.domEventsAttached) {
+      canvas.removeEventListener("pointerdown", this.onCanvasPointerDown);
+      canvas.removeEventListener("pointermove", this.onCanvasPointerMove);
+      canvas.removeEventListener("pointerup", this.onCanvasPointerUp);
+      canvas.removeEventListener("pointercancel", this.onCanvasPointerUp);
+      canvas.removeEventListener("wheel", this.onWheel);
+      canvas.removeEventListener("webglcontextlost", this.onContextLost);
+    }
+    this.domEventsAttached = false;
+  }
+
+  private readonly onContextLost = (event: Event): void => {
+    event.preventDefault();
+    logFallback(new Error("contexto WebGL perdido"));
+    this.activateFallback();
+  };
+
+  private readonly onCanvasPointerDown = (event: PointerEvent): void => {
+    // Entity pointerdown is handled by Pixi first; don't start a camera pan.
+    if (this.drag) return;
+    this.select(null);
+    if (!this.interaction?.onCamera) return;
+    this.pan = {
+      startX: event.clientX,
+      startY: event.clientY,
+      cameraX: this.camera.x,
+      cameraY: this.camera.y,
+    };
+  };
+
+  private readonly onCanvasPointerMove = (event: PointerEvent): void => {
+    const zoom = this.camera.zoom || 1;
+    if (this.drag) {
+      const delta = this.unrotate((event.clientX - this.drag.startX) / zoom, (event.clientY - this.drag.startY) / zoom);
+      this.interaction?.onMove?.(
+        this.drag.id,
+        this.drag.originX + delta.x,
+        this.drag.originY + delta.y,
+      );
+      return;
+    }
+    if (!this.pan || !this.interaction?.onCamera) return;
+    const delta = this.unrotate((event.clientX - this.pan.startX) / zoom, (event.clientY - this.pan.startY) / zoom);
+    this.interaction.onCamera(this.pan.cameraX - delta.x, this.pan.cameraY - delta.y, zoom);
+  };
+
+  private readonly onCanvasPointerUp = (): void => {
+    this.drag = null;
+    this.pan = null;
+  };
+
+  private readonly onWheel = (event: WheelEvent): void => {
+    if (!this.interaction?.onCamera) return;
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+    const zoom = Math.min(4, Math.max(0.3, this.camera.zoom * factor));
+    this.interaction.onCamera(this.camera.x, this.camera.y, zoom);
+  };
+
   play(): void {
+    if (this.fallback) return this.fallback.play();
     this.clock.play();
   }
 
   pause(): void {
+    if (this.fallback) return this.fallback.pause();
     this.clock.pause();
   }
 
   seek(timeMs: number): void {
+    if (this.fallback) return this.fallback.seek(timeMs);
     this.clock.seek(timeMs);
   }
 
@@ -455,6 +707,7 @@ export class PixiStage implements Stage {
 
   setRate(rate: number): void {
     this.clock.setRate(rate);
+    this.fallback?.setRate(rate);
   }
 
   clear(): void {
@@ -465,25 +718,48 @@ export class PixiStage implements Stage {
     this.targets.clear();
     this.world = null;
     this.pending = null;
+    this.drag = null;
+    this.pan = null;
+    this.selectedId = null;
+    if (this.fallback) {
+      this.fallback.clear();
+      return;
+    }
     this.scene.removeChildren().forEach((child) => child.destroy({ children: true }));
   }
 
   async capture(): Promise<string> {
-    if (!this.app) return "";
-    return this.app.canvas.toDataURL("image/png");
+    if (this.fallback) return this.fallback.capture();
+    const canvas = this.domCanvas();
+    if (!this.app || !canvas) return "";
+    this.app.render();
+    return canvas.toDataURL("image/png");
   }
 
   destroy(): void {
     this.unsubscribe();
-    this.clock.destroy();
-    this.master?.kill();
-    this.master = null;
-    this.clear();
-    const canvas = this.app?.canvas;
-    this.app?.destroy(true, { children: true });
-    canvas?.remove();
+    if (this.fallback) {
+      this.fallback.destroy();
+      this.fallback = null;
+    } else {
+      this.master?.kill();
+      this.master = null;
+      this.targets.clear();
+      // Do not destroy children here: app.destroy(true, { children: true })
+      // owns the stage graph. Calling both used to destroy them twice.
+      this.detachDomEvents();
+      const canvas = this.domCanvas();
+      this.app?.destroy(true, { children: true });
+      canvas?.remove();
+      this.app = null;
+    }
+    if (this.ownsClock) this.clock.destroy();
     this.container?.replaceChildren();
-    this.app = null;
     this.container = null;
   }
+}
+
+function logFallback(error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error);
+  console.warn(`[junxef] stage · WebGL no disponible, se usa SVG: ${message}`);
 }

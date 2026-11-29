@@ -32,7 +32,8 @@ export const configuredPiperVoice = (language = "es-ES"): string =>
 export const synthesizeWithPiperWeb = async (text: string, language = "es-ES"): Promise<Blob> => {
   const module = await loadModule();
   const voiceId = configuredPiperVoice(language);
-  const output = await module.predict({ text: text.slice(0, 220), voiceId });
+  // Texto completo: los timings/karaoke se calculan sobre el segmento original.
+  const output = await module.predict({ text, voiceId });
   if (output instanceof Blob) return new Blob([output], { type: "audio/wav" });
   return new Blob([output as BlobPart], { type: "audio/wav" });
 };

@@ -251,8 +251,6 @@ export function App() {
     };
   }, []);
 
-  const currentConversation = conversations.find((item) => item.id === conversationId);
-
   const applyUserDelta = async (ops: Array<Record<string, unknown>>): Promise<void> => {
     const current = useAppStore.getState().world;
     if (!current) return;
@@ -299,6 +297,11 @@ export function App() {
       if (stageKind.current === kind && stage.current) return;
       tickUnsub.current?.();
       tickUnsub.current = null;
+      // Preserve the transport across a renderer swap: without this the new
+      // stage starts at 0 while the UI still reports "playing" (P0 in audit).
+      const savedTime = stage.current?.time() ?? 0;
+      const savedPlaying = stage.current?.isPlaying() ?? false;
+      const savedRate = useAppStore.getState().rate;
       stage.current?.destroy();
       stage.current = null;
       log("stage", `creando escenario ${kind}`);
@@ -334,7 +337,17 @@ export function App() {
         scheduler.current?.setWorld(current);
         setDuration(created.duration());
       }
-      log("stage", `escenario ${kind} montado`);
+      // Restore clock and voice together so narration never drifts from the
+      // scene when svg <-> pixi is swapped mid-lesson.
+      created.setRate(savedRate);
+      created.seek(savedTime);
+      if (savedPlaying) created.play();
+      else created.pause();
+      scheduler.current?.restorePlayback(savedTime, savedRate, savedPlaying);
+      playingRef.current = savedPlaying;
+      setPlaying(savedPlaying);
+      setPlayhead(savedTime);
+      log("stage", `escenario ${kind} montado${created.degraded ? " (fallback SVG)" : ""}`);
     };
     mountStageRef.current = mountStage;
     const initial = useAppStore.getState().world?.renderer ?? "svg";

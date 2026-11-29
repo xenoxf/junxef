@@ -8,9 +8,54 @@ import {
   type World,
 } from "@junxef/shared";
 import type { Stage, StageInteraction } from "./stage";
-import { PlaybackClock } from "./playback-clock";
+import { PlaybackClock, prefersReducedMotion } from "./playback-clock";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+const FORBIDDEN_SVG_TAGS = new Set([
+  "script", "foreignobject", "iframe", "object", "embed", "style", "handler",
+  "animate", "animatetransform", "set", "audio", "video",
+]);
+
+function scrubSvgAttributes(element: Element): void {
+  for (const attribute of [...element.attributes]) {
+    const name = attribute.name.toLowerCase();
+    const value = attribute.value.trim().toLowerCase();
+    const isReference = name === "href" || name === "xlink:href" || name === "src";
+    if (name.startsWith("on") || name === "style") {
+      element.removeAttributeNode(attribute);
+    } else if (isReference && /^(javascript|vbscript|data:text\/html)/.test(value)) {
+      element.removeAttributeNode(attribute);
+    } else if (isReference && !/^(https?:|data:image\/|#|\/|\.\.?\/)/.test(value)) {
+      element.removeAttributeNode(attribute);
+    }
+  }
+}
+
+/**
+ * Defense in depth: the backend already sanitizes geometry, but markup may
+ * come from an older world or a local import. Only a plain <svg> tree with no
+ * scripts, event handlers, styles or executable references is imported.
+ */
+export function sanitizeSvgMarkup(markup: string): string {
+  if (typeof DOMParser === "undefined" || typeof XMLSerializer === "undefined") return "";
+  try {
+    const parsed = new DOMParser().parseFromString(markup, "image/svg+xml");
+    const root = parsed.documentElement;
+    if (!root || root.localName.toLowerCase() !== "svg") return "";
+    if (parsed.getElementsByTagName("parsererror").length > 0) return "";
+    for (const element of [root, ...Array.from(root.querySelectorAll("*"))]) {
+      if (FORBIDDEN_SVG_TAGS.has(element.localName.toLowerCase())) {
+        element.remove();
+        continue;
+      }
+      scrubSvgAttributes(element);
+    }
+    return new XMLSerializer().serializeToString(root);
+  } catch {
+    return "";
+  }
+}
 
 type Proxy = {
   x: number;
@@ -188,8 +233,10 @@ function drawGeometry(entity: Entity): SVGElement[] {
       break;
     }
     case "svg": {
+      const clean = sanitizeSvgMarkup(geometry.markup);
+      if (!clean) break;
       try {
-        const parsed = new DOMParser().parseFromString(geometry.markup, "image/svg+xml");
+        const parsed = new DOMParser().parseFromString(clean, "image/svg+xml");
         const root = parsed.documentElement;
         if (root && root.nodeName.toLowerCase() !== "parsererror") {
           nodes.push(document.importNode(root, true) as unknown as SVGElement);
@@ -251,13 +298,16 @@ const easeFor = (easing?: string): string => {
 
 export class SvgStage implements Stage {
   readonly kind = "svg" as const;
+  readonly degraded = false;
   private svg: SVGSVGElement | null = null;
   private container: HTMLElement | null = null;
   private world: World | null = null;
   private master: gsap.core.Timeline | null = null;
-  private readonly clock = new PlaybackClock();
+  private readonly clock: PlaybackClock;
+  private readonly ownsClock: boolean;
   private readonly targets = new Map<string, Target>();
   private readonly unsubscribeClock: () => void;
+  private sceneRoot: SVGGElement | null = null;
   private cameraProxy = { x: 0, y: 0, zoom: 1, rotation: 0 };
   private interaction: StageInteraction | null = null;
   private selectedId: string | null = null;
@@ -304,10 +354,11 @@ export class SvgStage implements Stage {
     if (!this.drag) return;
     const point = this.toSvgPoint(event.clientX, event.clientY);
     const scale = this.cameraProxy.zoom || 1;
+    const delta = this.unrotate(point.x - this.drag.startX, point.y - this.drag.startY);
     this.interaction?.onMove?.(
       this.drag.id,
-      this.drag.originX + (point.x - this.drag.startX) / scale,
-      this.drag.originY + (point.y - this.drag.startY) / scale,
+      this.drag.originX + delta.x / scale,
+      this.drag.originY + delta.y / scale,
     );
   };
 
@@ -326,9 +377,10 @@ export class SvgStage implements Stage {
   private readonly onCanvasPointerMove = (event: PointerEvent): void => {
     if (!this.pan || !this.interaction?.onCamera) return;
     const point = this.toSvgPoint(event.clientX, event.clientY);
+    const delta = this.unrotate(point.x - this.pan.startX, point.y - this.pan.startY);
     this.interaction.onCamera(
-      this.pan.cameraX - (point.x - this.pan.startX),
-      this.pan.cameraY - (point.y - this.pan.startY),
+      this.pan.cameraX - delta.x,
+      this.pan.cameraY - delta.y,
       this.cameraProxy.zoom,
     );
   };
@@ -353,7 +405,10 @@ export class SvgStage implements Stage {
     this.interaction?.onSelect?.(id);
   }
 
-  constructor() {
+  /** An injected clock is shared with a Pixi stage that fell back to SVG. */
+  constructor(clock?: PlaybackClock) {
+    this.clock = clock ?? new PlaybackClock();
+    this.ownsClock = !clock;
     this.unsubscribeClock = this.clock.onTick((timeMs) => {
       this.master?.seek(timeMs / 1000);
     });
@@ -393,6 +448,12 @@ export class SvgStage implements Stage {
     this.targets.clear();
     this.svg.replaceChildren();
     this.svg.setAttribute("viewBox", `0 0 ${world.viewport.width} ${world.viewport.height}`);
+    // Camera rotation is applied to this wrapper: viewBox handles pan/zoom,
+    // rotation cannot be expressed in a viewBox alone.
+    const sceneRoot = document.createElementNS(SVG_NS, "g");
+    sceneRoot.dataset.sceneRoot = "true";
+    this.svg.appendChild(sceneRoot);
+    this.sceneRoot = sceneRoot;
 
     const layerNames = [...world.layers];
     for (const entity of Object.values(world.entities)) {
@@ -402,7 +463,7 @@ export class SvgStage implements Stage {
     for (const name of layerNames) {
       const group = document.createElementNS(SVG_NS, "g");
       group.dataset.layer = name;
-      this.svg.appendChild(group);
+      sceneRoot.appendChild(group);
       layerGroups.set(name, group);
     }
 
@@ -480,30 +541,38 @@ export class SvgStage implements Stage {
     }
   }
 
+  /** Resolve a named part using the same key that registered it in renderEntity. */
+  private partTargetKey(ownerId: string, name: string | undefined): string | null {
+    if (!name) return null;
+    const direct = `${ownerId}::part:${name}`;
+    if (this.targets.has(direct)) return direct;
+    for (const [key, target] of this.targets) {
+      if (!key.startsWith(`${ownerId}::part:`)) continue;
+      if (target.group.dataset.part === name || target.group.dataset.entity === name) return key;
+    }
+    return this.targets.has(name) ? name : null;
+  }
+
   private buildAnimations(world: World, master: gsap.core.Timeline): void {
     const lessonDurationMs = Math.max(world.timeline.durationMs, worldDurationMs(world));
     for (const entity of Object.values(world.entities)) {
-      this.addEntityAnimations(entity, master, lessonDurationMs);
-      for (const part of Object.values(entity.parts ?? {})) {
-        this.addEntityAnimations(part, master, lessonDurationMs, entity);
+      for (const animation of entity.meta?.animations ?? []) {
+        const key = animation.part
+          ? this.partTargetKey(entity.id, animation.part) ?? entity.id
+          : entity.id;
+        const target = this.targets.get(key);
+        if (target) this.addAnimation(animation, target, master, lessonDurationMs);
       }
-    }
-  }
-
-  private addEntityAnimations(
-    entity: Entity,
-    master: gsap.core.Timeline,
-    lessonDurationMs: number,
-    owner?: Entity,
-  ): void {
-    const animations = entity.meta?.animations ?? [];
-    for (const animation of animations) {
-      const target = owner
-        ? this.targets.get(`${owner.id}::part:${entity.meta?.role ?? entity.id}`) ??
-          this.targets.get(entity.id)
-        : this.targets.get(entity.id);
-      if (!target) continue;
-      this.addAnimation(animation, target, master, lessonDurationMs);
+      for (const [partKey, part] of Object.entries(entity.parts ?? {})) {
+        for (const animation of part.meta?.animations ?? []) {
+          const key = this.partTargetKey(
+            entity.id,
+            animation.part ?? partKey ?? part.meta?.role ?? part.id,
+          ) ?? (part.id && this.targets.has(part.id) ? part.id : null);
+          const target = key ? this.targets.get(key) : undefined;
+          if (target) this.addAnimation(animation, target, master, lessonDurationMs);
+        }
+      }
     }
   }
 
@@ -517,6 +586,13 @@ export class SvgStage implements Stage {
     const base = target.base[property];
     const keyframes = [...animation.keyframes].sort((a, b) => a.t - b.t);
     if (keyframes.length === 0) return;
+    if (prefersReducedMotion()) {
+      // No interpolated GSAP tween at all: jump straight to the final pose.
+      const last = keyframes.at(-1)!;
+      target.proxy[property] = last.value;
+      applyTransform(target.group, target.proxy);
+      return;
+    }
     if (keyframes[0]!.t > 0) keyframes.unshift({ t: 0, value: base });
     const animationDuration = Math.max(
       animation.durationMs,
@@ -562,6 +638,17 @@ export class SvgStage implements Stage {
       zoom: 1,
       rotation: 0,
     };
+    if (prefersReducedMotion()) {
+      const finalCue = cues.at(-1)!;
+      this.cameraProxy = {
+        x: finalCue.x,
+        y: finalCue.y,
+        zoom: finalCue.zoom,
+        rotation: finalCue.rotation,
+      };
+      this.applyCamera(world);
+      return;
+    }
     this.applyCamera(world);
     for (const cue of cues) {
       const at = cue.atMs / 1000;
@@ -588,6 +675,25 @@ export class SvgStage implements Stage {
     const y = this.cameraProxy.y - height / 2;
     this.svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
     this.svg.style.background = world.viewport.background;
+    if (this.sceneRoot) {
+      const rotation = this.cameraProxy.rotation;
+      if (Math.abs(rotation) > 0.0001) {
+        this.sceneRoot.setAttribute(
+          "transform",
+          `rotate(${rotation} ${this.cameraProxy.x} ${this.cameraProxy.y})`,
+        );
+      } else {
+        this.sceneRoot.removeAttribute("transform");
+      }
+    }
+  }
+
+  /** Inverse camera rotation for pointer deltas (viewBox coordinates). */
+  private unrotate(dx: number, dy: number): { x: number; y: number } {
+    const radians = (-this.cameraProxy.rotation * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
   }
 
   play(): void {
@@ -632,9 +738,11 @@ export class SvgStage implements Stage {
     this.master = null;
     this.targets.clear();
     this.world = null;
+    this.sceneRoot = null;
     if (this.svg) {
       this.svg.replaceChildren();
       this.svg.removeAttribute("viewBox");
+      this.svg.style.background = "transparent";
     }
   }
 
@@ -678,7 +786,7 @@ export class SvgStage implements Stage {
     this.svg?.removeEventListener("wheel", this.onWheel);
     this.clear();
     this.unsubscribeClock();
-    this.clock.destroy();
+    if (this.ownsClock) this.clock.destroy();
     this.container?.replaceChildren();
     this.container = null;
     this.svg = null;
