@@ -1,0 +1,84 @@
+/* Design tokens — paper, ink and one mineral accent.
+   The lesson scene is the bright hero; every surface here recedes around it. */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --paper: #ffffff;
+  --sidebar: #f6f7f5;
+  --raised: #ffffff;
+  --hover: #eceeea;
+  --active: #e2e6e0;
+  --line: #e3e6e1;
+  --line-strong: #d3d8d1;
+
+  /* Type */
+  --ink: #1d211f;
+  --ink-soft: #5c635e;
+  --ink-faint: #949c95;
+
+  /* The single accent: a muted chalkboard mineral, never a bright signal. */
+  --accent: #2f6b5f;
+  --accent-hover: #245349;
+  --accent-soft: rgba(47, 107, 95, 0.1);
+  --accent-on: #ffffff;
+
+  /* Elevation and overlays */
+  --shadow-composer: 0 2px 6px rgba(29, 33, 31, 0.04), 0 12px 30px rgba(29, 33, 31, 0.06);
+  --shadow-float: 0 2px 10px rgba(29, 33, 31, 0.06);
+  --shadow-dialog: 0 24px 60px rgba(18, 24, 21, 0.18);
+  --scrim: rgba(18, 24, 21, 0.38);
+
+  /* One humanist face for the interface, one bookish serif for the two
+     moments that carry voice: the wordmark and the opening question. */
+  --font-ui: "Inter", "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  --font-mark: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --paper: #181b19;
+    --sidebar: #111412;
+    --raised: #202421;
+    --hover: #262b28;
+    --active: #303632;
+    --line: #2c322e;
+    --line-strong: #3b423d;
+    --ink: #f0f3f0;
+    --ink-soft: #adb5ae;
+    --ink-faint: #7d867f;
+    --accent: #7cc2b0;
+    --accent-hover: #9fd8c9;
+    --accent-soft: rgba(124, 194, 176, 0.14);
+    --accent-on: #101714;
+    --shadow-composer: 0 2px 6px rgba(0, 0, 0, 0.2), 0 12px 30px rgba(0, 0, 0, 0.26);
+    --shadow-float: 0 2px 10px rgba(0, 0, 0, 0.24);
+    --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.5);
+    --scrim: rgba(0, 0, 0, 0.66);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #181b19;
+  --sidebar: #111412;
+  --raised: #202421;
+  --hover: #262b28;
+  --active: #303632;
+  --line: #2c322e;
+  --line-strong: #3b423d;
+  --ink: #f0f3f0;
+  --ink-soft: #adb5ae;
+  --ink-faint: #7d867f;
+  --accent: #7cc2b0;
+  --accent-hover: #9fd8c9;
+  --accent-soft: rgba(124, 194, 176, 0.14);
+  --accent-on: #101714;
+  --shadow-composer: 0 2px 6px rgba(0, 0, 0, 0.2), 0 12px 30px rgba(0, 0, 0, 0.26);
+  --shadow-float: 0 2px 10px rgba(0, 0, 0, 0.24);
+  --shadow-dialog: 0 24px 60px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(0, 0, 0, 0.66);
+}

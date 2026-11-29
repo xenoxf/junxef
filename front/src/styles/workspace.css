@@ -1,0 +1,222 @@
+/* Workspace — the scene is the hero. Everything else is a quiet instrument
+   around it: a title, a clock, a transcript and one prompt line. */
+
+.workspace { position: relative; flex: 1; min-width: 0; background: var(--paper); }
+
+.workspace-header {
+  position: absolute; z-index: 6; top: 14px; left: 24px; right: 104px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  pointer-events: none;
+}
+.workspace-header h1 {
+  margin: 0; font-size: 14px; font-weight: 500; color: var(--ink-soft);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55vw;
+}
+.status-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--ink-faint); font-size: 11.5px;
+}
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-faint); }
+.status-pill.is-running { color: var(--accent); }
+.status-pill.is-running .status-dot { background: var(--accent); }
+
+.canvas {
+  position: absolute; inset: 60px 16px 92px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 1px 2px rgba(29, 33, 31, 0.03);
+  overflow: hidden;
+}
+.canvas.is-empty { border-color: transparent; box-shadow: none; }
+.canvas-stage { position: absolute; inset: 0; }
+.canvas-stage svg { display: block; }
+.canvas-stage.scene-enter svg { animation: scene-in 400ms var(--ease) both; }
+.canvas-stage g[data-selected="true"] { filter: drop-shadow(0 0 5px var(--accent)); }
+
+/* The one typographic moment: the question that starts a lesson. */
+.empty-state {
+  position: absolute; z-index: 4; left: 50%; top: 40%;
+  transform: translate(-50%, -50%);
+  width: min(660px, calc(100% - 48px));
+  text-align: center; pointer-events: none;
+}
+.empty-state h2 {
+  margin: 0; font-family: var(--font-mark);
+  font-size: clamp(27px, 3.4vw, 40px); font-weight: 400; letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.empty-state p { margin: 12px 0 0; color: var(--ink-soft); font-size: 14px; }
+
+.floating-icon {
+  position: absolute; z-index: 7; top: 12px;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border: none; border-radius: 8px;
+  background: transparent; color: var(--ink-soft);
+}
+.floating-icon:hover { background: var(--hover); color: var(--ink); }
+.menu-fab { left: 12px; }
+.app-shell:not(.sidebar-closed) .menu-fab,
+.app-shell:not(.sidebar-closed) .sidebar-open { display: none; }
+.theme-fab { right: 56px; }
+.tts-fab { right: 12px; }
+
+.lesson-player {
+  position: absolute; z-index: 6; left: 50%; bottom: 104px;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px;
+  width: min(440px, calc(100% - 48px));
+  padding: 5px 12px 5px 6px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+}
+.lesson-player:has(+ .space-caption) { bottom: 152px; }
+.player-button {
+  width: 30px; height: 30px; flex: 0 0 30px;
+  display: grid; place-items: center;
+  border: none; border-radius: 50%;
+  background: transparent; color: var(--ink);
+}
+.player-button:hover { background: var(--hover); }
+.player-range { flex: 1; min-width: 0; height: 18px; accent-color: var(--accent); }
+.player-time {
+  flex: 0 0 auto; color: var(--ink-soft);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+
+.space-caption {
+  position: absolute; z-index: 6; left: 50%; bottom: 104px;
+  transform: translateX(-50%);
+  margin: 0; width: max-content; max-width: min(60ch, calc(100% - 48px));
+  padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--raised); color: var(--ink);
+  font-size: 14px; line-height: 1.55; text-align: center;
+  box-shadow: var(--shadow-float);
+  animation: caption-in 300ms var(--ease) both;
+}
+.space-caption .word-active {
+  color: var(--accent); background: var(--accent-soft);
+  border-radius: 3px; padding: 0 3px;
+  transition: background 80ms linear;
+}
+
+.selection-bar {
+  position: absolute; z-index: 6; left: 50%; top: 14px;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 200px); padding: 4px 5px 4px 12px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--raised); color: var(--ink);
+  font-size: 12px; box-shadow: var(--shadow-float);
+}
+.selection-bar button {
+  width: 26px; height: 26px; display: grid; place-items: center;
+  border: none; border-radius: 50%;
+  background: transparent; color: var(--ink-soft);
+}
+.selection-bar button:first-of-type { color: var(--accent); }
+.selection-bar button:hover { background: var(--hover); color: var(--ink); }
+
+.lesson-transcript {
+  position: absolute; z-index: 5; right: 20px; top: 60px;
+  width: min(300px, calc(100% - 40px)); max-height: 34vh;
+  margin: 0; padding: 4px 10px; overflow-y: auto;
+  list-style: none; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--raised);
+  color: var(--ink-soft); font-size: 12px; line-height: 1.5;
+}
+.lesson-transcript li { display: flex; gap: 8px; padding: 6px 0; }
+.lesson-transcript li + li { border-top: 1px solid var(--line); }
+.transcript-time { flex: 0 0 auto; font-variant-numeric: tabular-nums; opacity: 0.6; }
+
+.space-error {
+  position: absolute; z-index: 6; left: 50%; bottom: 152px;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px;
+  margin: 0; width: max-content; max-width: min(60ch, calc(100% - 48px));
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--raised); color: var(--ink);
+  font-size: 13px; line-height: 1.5;
+  box-shadow: 0 8px 28px rgba(18, 24, 21, 0.08);
+  animation: fade-up 260ms var(--ease) both;
+}
+.space-error button {
+  flex: 0 0 auto; padding: 6px 14px;
+  border: none; border-radius: 999px;
+  background: var(--ink); color: var(--paper);
+  font-size: 12px; font-weight: 500;
+}
+.space-error button:hover { opacity: 0.84; }
+
+.composer {
+  position: absolute; z-index: 7; left: 50%; bottom: 28px;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px;
+  width: min(768px, calc(100% - 48px));
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--shadow-composer);
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+.composer.is-empty { bottom: 220px; }
+.composer:focus-within {
+  border-color: var(--line-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05), 0 14px 36px rgba(0, 0, 0, 0.08);
+}
+.rate-button {
+  width: 34px; height: 34px; flex: 0 0 34px;
+  display: grid; place-items: center;
+  border: none; border-radius: 50%;
+  background: transparent; color: var(--ink-soft);
+}
+.rate-button:hover { background: var(--hover); color: var(--ink); }
+.composer input {
+  flex: 1; min-width: 0; height: 38px;
+  border: none; outline: none; background: transparent;
+  color: var(--ink); font-size: 15px;
+}
+.composer input::placeholder { color: var(--ink-faint); }
+.send-button {
+  flex: 0 0 auto; width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border: none; border-radius: 50%;
+  background: var(--accent); color: var(--accent-on);
+}
+.send-button:hover:not(:disabled) { background: var(--accent-hover); }
+.send-button:disabled { background: var(--hover); color: var(--ink-faint); }
+.progress-indicator {
+  width: 15px; height: 15px;
+  border: 2px solid currentColor; border-right-color: transparent;
+  border-radius: 50%; animation: spin 700ms linear infinite;
+}
+
+.suggestions {
+  position: absolute; z-index: 7; left: 50%; bottom: 118px;
+  transform: translateX(-50%);
+  width: min(768px, calc(100% - 48px));
+  display: grid; gap: 1px;
+}
+.suggestion {
+  display: flex; align-items: center; gap: 12px;
+  height: 30px; padding: 0 10px;
+  border: none; border-radius: 8px;
+  background: transparent; color: var(--ink-soft);
+  font-size: 13.5px; text-align: left;
+}
+.suggestion svg { color: var(--ink-faint); }
+.suggestion:hover { background: var(--hover); color: var(--ink); }
+
+@media (max-width: 900px) {
+  .canvas { inset: 60px 12px 92px; border-radius: 12px; }
+  .workspace-header { left: 56px; right: 104px; }
+  .workspace-header h1 { max-width: 44vw; font-size: 13px; }
+  .lesson-transcript { top: 56px; right: 12px; max-height: 28vh; }
+  .selection-bar { max-width: calc(100% - 180px); }
+}
+@media (max-width: 560px) {
+  .space-caption, .space-error { max-width: calc(100% - 24px); }
+  .composer, .suggestions { width: calc(100% - 24px); }
+  .empty-state { top: 38%; }
+}

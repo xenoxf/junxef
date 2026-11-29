@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listComponents, type ComponentSummary } from "../api/client";
-import { useAppStore } from "../../store/useAppStore";
+import { useAppStore } from "../store/useAppStore";
 
 interface Props {
   onPick: (name: string) => void;

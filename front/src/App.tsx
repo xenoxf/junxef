@@ -1,34 +1,82 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   authApi,
   conversationsApi,
   getWorld,
   subscribeToEvents,
   uploadSnapshot,
-} from "./features/api/client";
-import { createStage } from "./features/scene/create-stage";
-import { isPiperWebEnabled, setPiperWebEnabled } from "./features/narration/piper-web";
-import { worldApi } from "./features/api/client";
-import type { Stage } from "./features/scene/stage";
+  worldApi,
+} from "./api/client";
+import type { Conversation, User } from "./api/client";
+import { createStage } from "./scene/create-stage";
+import { isPiperWebEnabled, setPiperWebEnabled } from "./narration/piper-web";
+import type { Stage } from "./scene/stage";
 import type { WordTiming } from "@junxef/shared";
-import { AudioScheduler } from "./features/narration/audio-scheduler";
-import { AuthModal } from "./features/auth/auth-modal";
+import { AudioScheduler } from "./narration/audio-scheduler";
+import { AuthModal } from "./auth/auth-modal";
+import { Sidebar } from "./components/sidebar";
+import type { LessonActions } from "./components/sidebar";
 import {
-  AddIcon,
-  CloseIcon,
-  DarkModeIcon,
-  LessonIcon,
-  LightModeIcon,
-  MenuIcon,
-  PauseIcon,
-  PersonIcon,
-  PlayIcon,
-  SendIcon,
-  SpeedIcon,
-} from "./features/ui/icons";
-import { log, logDev, logError } from "./features/debug/log";
+  Composer,
+  EmptyState,
+  ErrorNotice,
+  LessonCaption,
+  LessonPlayer,
+  LessonTranscript,
+  SelectionBar,
+  Suggestions,
+  WorkspaceHeader,
+  WorkspaceTools,
+  toTranscript,
+} from "./workspace";
+import { log, logDev, logError } from "./debug/log";
+import { Toaster, ToastAction } from "./components/ui/toaster";
+import { toast } from "./hooks/use-toast";
 import { useAppStore } from "./store/useAppStore";
 import "./styles.css";
+
+interface BootResult {
+  user: User | null;
+  guestCreated: boolean;
+  items: Conversation[];
+  error: string | null;
+}
+
+// StrictMode mounts the app twice in development. Memoise the one-time boot so
+// we don't create two guest sessions and two history requests on every reload.
+let bootPromise: Promise<BootResult> | null = null;
+
+function loadInitialData(): Promise<BootResult> {
+  if (bootPromise) return bootPromise;
+  bootPromise = (async () => {
+    let user: User | null = null;
+    let guestCreated = false;
+    let error: string | null = null;
+    try {
+      user = (await authApi.me()).user;
+      log("auth", `sesión de usuario · ${user.email}`);
+    } catch {
+      log("auth", "sin sesión de usuario, probando invitado");
+      try {
+        await authApi.guest();
+        log("auth", "sesión de invitado creada");
+        guestCreated = true;
+      } catch (cause) {
+        logError("auth", "no se pudo crear sesión de invitado", cause);
+        error = "No se pudo conectar con el servidor. Comprueba que el backend esté en marcha.";
+      }
+    }
+    let items: Conversation[] = [];
+    try {
+      items = await conversationsApi.list();
+      log("app", `historial cargado · ${items.length} lecciones`);
+    } catch (cause) {
+      logError("app", "no se pudo cargar el historial", cause);
+    }
+    return { user, guestCreated, items, error };
+  })();
+  return bootPromise;
+}
 
 const SPEEDS = [1, 1.25, 1.5];
 const errorMessage = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause);
@@ -36,6 +84,12 @@ const formatTime = (ms: number): string => {
   const total = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 };
+
+interface WordData {
+  timings: WordTiming[];
+  text: string;
+  startMs: number;
+}
 
 export function App() {
   const user = useAppStore((state) => state.user);
@@ -77,21 +131,10 @@ export function App() {
   const [lessonQuery, setLessonQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [selectedEntity, setSelectedEntity] = useState<{ id: string; label: string } | null>(null);
-  const [wordData, setWordData] = useState<{ timings: WordTiming[]; text: string; startMs: number } | null>(null);
+  const [wordData, setWordData] = useState<WordData | null>(null);
 
   const running = status === "running" || status === "starting";
-
-  const transcript = events
-    .flatMap((event) => {
-      if (event.type === "narration") {
-        return [{ id: event.segment.id, t: event.segment.t, text: event.segment.text }];
-      }
-      if (event.type === "text" && event.delta) {
-        return [{ id: `${event.runId ?? "text"}-${event.delta.slice(0, 12)}`, t: 0, text: event.delta }];
-      }
-      return [];
-    })
-    .slice(-6);
+  const transcript = useMemo(() => toTranscript(events), [events]);
 
   const closeStream = () => {
     streamClose.current?.();
@@ -134,8 +177,14 @@ export function App() {
     log("ui", `repitiendo explicación desde ${from} ms`);
   };
 
-  const refreshLessons = async (): Promise<void> => {
-    const items = await conversationsApi.list(lessonQuery, showArchived);
+  const seek = (next: number) => {
+    stage.current?.seek(next);
+    setPlayhead(next);
+    log("ui", `seek ${next} ms`);
+  };
+
+  const refreshLessons = async (query = lessonQuery): Promise<void> => {
+    const items = await conversationsApi.list(query, showArchived);
     useAppStore.getState().setConversations(items);
   };
 
@@ -161,32 +210,13 @@ export function App() {
   useEffect(() => {
     let active = true;
     log("app", "arrancando");
-    const boot = async () => {
-      const state = useAppStore.getState();
-      try {
-        const { user: current } = await authApi.me();
-        log("auth", `sesión de usuario · ${current.email}`);
-        if (active) state.setUser(current);
-      } catch {
-        log("auth", "sin sesión de usuario, probando invitado");
-        try {
-          await authApi.guest();
-          log("auth", "sesión de invitado creada");
-          if (active) state.setGuest(true);
-        } catch (guestError) {
-          logError("auth", "no se pudo crear sesión de invitado", guestError);
-          if (active) state.setError("No se pudo conectar con el servidor. Comprueba que el backend esté en marcha.");
-        }
-      }
-      try {
-        const items = await conversationsApi.list(lessonQuery, showArchived);
-        log("app", `historial cargado · ${items.length} lecciones`);
-        if (active) useAppStore.getState().setConversations(items);
-      } catch (cause) {
-        logError("app", "no se pudo cargar el historial", cause);
-      }
-    };
-    void boot();
+    void loadInitialData().then(({ user: current, guestCreated, items, error: bootError }) => {
+      if (!active) return;
+      if (current) useAppStore.getState().setUser(current);
+      else if (guestCreated) useAppStore.getState().setGuest(true);
+      if (bootError) useAppStore.getState().setError(bootError);
+      useAppStore.getState().setConversations(items);
+    });
     return () => {
       active = false;
       teardownRun();
@@ -196,13 +226,6 @@ export function App() {
 
   const currentConversation = conversations.find((item) => item.id === conversationId);
   const lessonTitle = currentConversation?.title ?? currentConversation?.lastGoal ?? "Nueva lección";
-
-  const activeWord = wordData
-    ? wordData.timings.findIndex(
-        (timing) =>
-          playhead >= wordData.startMs + timing.startMs && playhead < wordData.startMs + timing.endMs,
-      )
-    : -1;
 
   const applyUserDelta = async (ops: Array<Record<string, unknown>>): Promise<void> => {
     const current = useAppStore.getState().world;
@@ -475,10 +498,25 @@ export function App() {
           if (event.type === "error") {
             logError("run", `error del agente · ${event.code}`, event.message);
             current.setError(event.message);
+            toast({
+              variant: "destructive",
+              title: "No se pudo generar la lección",
+              description: event.message,
+              action: event.retryable ? (
+                <ToastAction altText="Reintentar generación" onClick={retryRun}>
+                  Reintentar
+                </ToastAction>
+              ) : undefined,
+            });
           }
           if (event.type === "done") {
             log("run", `terminado · r${event.revision}`);
             useAppStore.getState().setStatus("done");
+            toast({
+              variant: "success",
+              title: "Lección lista",
+              description: "Ya puedes reproducir la explicación.",
+            });
             void fetchWorld(id)
               .catch((cause) => logError("run", "falló la carga final del world", cause))
               .finally(() => {
@@ -500,7 +538,9 @@ export function App() {
         },
         (cause) => {
           logError("run", "stream caído", cause);
-          useAppStore.getState().setError("Se perdió la conexión con la lección. Inténtalo de nuevo.");
+          const message = "Se perdió la conexión con la lección. Inténtalo de nuevo.";
+          useAppStore.getState().setError(message);
+          toast({ variant: "destructive", title: "Conexión perdida", description: message });
         },
         eventCursor.current,
         () => useAppStore.getState().setError(null),
@@ -509,10 +549,45 @@ export function App() {
       const message = errorMessage(cause);
       logError("composer", `falló el envío · ${message}`, cause);
       useAppStore.getState().setError(message);
+      toast({ variant: "destructive", title: "No se pudo enviar el mensaje", description: message });
     } finally {
       setBusy(false);
       log("composer", "envío finalizado");
     }
+  };
+
+  const retryRun = () => {
+    const goal = useAppStore.getState().conversations.find((item) => item.id === conversationId)?.lastGoal ?? draft;
+    if (!goal) {
+      window.location.reload();
+      return;
+    }
+    log("ui", "reintentando la lección");
+    void launch(goal);
+  };
+
+  const startNewLesson = () => {
+    log("ui", "nueva lección");
+    teardownRun();
+    eventCursor.current = undefined;
+    useAppStore.getState().resetSession();
+    void ensureConversation().catch((cause) => {
+      logError("ui", "no se pudo crear la conversación", cause);
+      useAppStore.getState().setError(errorMessage(cause));
+    });
+  };
+
+  const changeQuery = (query: string) => {
+    setLessonQuery(query);
+    void refreshLessons(query).catch((cause) => logError("ui", "no se pudo buscar lecciones", cause));
+  };
+
+  const toggleArchived = () => {
+    const next = !showArchived;
+    setShowArchived(next);
+    void conversationsApi.list(lessonQuery, next)
+      .then((items) => useAppStore.getState().setConversations(items))
+      .catch((cause) => logError("ui", "no se pudo filtrar el historial", cause));
   };
 
   const logout = async () => {
@@ -540,278 +615,124 @@ export function App() {
     useAppStore.getState().openAuth(mode);
   };
 
+  const fillDraft = (text: string) => {
+    setDraft(text);
+    document.getElementById("lesson-input")?.focus();
+  };
+
+  const cycleRate = () => {
+    const index = SPEEDS.indexOf(rate);
+    const next = index < 0 ? SPEEDS[0]! : SPEEDS[(index + 1) % SPEEDS.length]!;
+    useAppStore.getState().setRate(next);
+    stage.current?.setRate(next);
+    scheduler.current?.setRate(next);
+    log("ui", `velocidad ${next}×`);
+  };
+
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    log("ui", `cambiando tema a ${next}`);
+    useAppStore.getState().setTheme(next);
+  };
+
+  const togglePiper = () => {
+    const next = !piperEnabled;
+    setPiperWebEnabled(next);
+    setPiperEnabled(next);
+    log("voz", next ? "Piper local activado" : "Piper local desactivado");
+  };
+
+  const lessonActions: LessonActions = {
+    onOpen: (id) => void openConversation(id),
+    onRename: (id) => void renameLesson(id),
+    onArchive: (id, archived) => void archiveLesson(id, archived),
+    onDelete: (id) => void deleteLesson(id),
+  };
+
   return (
     <div className={sidebarOpen ? "app-shell" : "app-shell sidebar-closed"}>
       {sidebarOpen && (
-        <div className="drawer-scrim" aria-hidden="true" onClick={() => { log("ui", "cerrando sidebar (scrim)"); setSidebarOpen(false); }} />
+        <div
+          className="drawer-scrim"
+          aria-hidden="true"
+          onClick={() => { log("ui", "cerrando sidebar (scrim)"); setSidebarOpen(false); }}
+        />
       )}
 
-      <aside className="sidebar" aria-label="Lecciones" inert={!sidebarOpen}>
-        <div className="sidebar-head">
-          <span className="brand" translate="no">junxef</span>
-          <button className="icon-button" onClick={() => { log("ui", "cerrando sidebar"); setSidebarOpen(false); }} aria-label="Cerrar menú">
-            <CloseIcon size={18} />
-          </button>
-        </div>
-
-        <button
-          className="new-lesson"
-          onClick={() => {
-            log("ui", "nueva lección");
-            teardownRun();
-            eventCursor.current = undefined;
-            useAppStore.getState().resetSession();
-            void ensureConversation().catch((cause) => {
-              logError("ui", "no se pudo crear la conversación", cause);
-              useAppStore.getState().setError(errorMessage(cause));
-            });
-          }}
-        >
-          <AddIcon size={18} />
-          <span>Nueva lección</span>
-        </button>
-
-        <div className="lesson-tools">
-          <input
-            className="lesson-search"
-            type="search"
-            placeholder="Buscar lecciones…"
-            aria-label="Buscar lecciones"
-            value={lessonQuery}
-            onChange={(event) => {
-              setLessonQuery(event.target.value);
-              void refreshLessons();
-            }}
-          />
-          <button
-            type="button"
-            className="ghost-button compact"
-            aria-pressed={showArchived}
-            onClick={() => {
-              setShowArchived((value) => !value);
-              void conversationsApi.list(lessonQuery, !showArchived)
-                .then((items) => useAppStore.getState().setConversations(items))
-                .catch((cause) => logError("ui", "no se pudo filtrar el historial", cause));
-            }}
-          >
-            {showArchived ? "Ocultar archivadas" : "Ver archivadas"}
-          </button>
-        </div>
-
-        <nav className="lesson-list" aria-label="Historial">
-          {conversations.length === 0 ? (
-            <p className="sidebar-empty">Tus lecciones aparecerán aquí.</p>
-          ) : (
-            conversations.map((conversation) => (
-              <div key={conversation.id} className="lesson-row">
-                <button
-                  className={conversation.id === conversationId ? "lesson-item is-active" : "lesson-item"}
-                  onClick={() => void openConversation(conversation.id)}
-                >
-                  <LessonIcon size={16} className="lesson-icon" />
-                  <span>{conversation.title ?? conversation.lastGoal ?? "Lección nueva"}</span>
-                </button>
-                <button type="button" className="row-action" aria-label="Renombrar lección" title="Renombrar" onClick={() => void renameLesson(conversation.id)}>✎</button>
-                <button
-                  type="button"
-                  className="row-action"
-                  aria-label={conversation.archived ? "Restaurar lección" : "Archivar lección"}
-                  title={conversation.archived ? "Restaurar" : "Archivar"}
-                  onClick={() => void archiveLesson(conversation.id, !conversation.archived)}
-                >
-                  {conversation.archived ? "↥" : "⊠"}
-                </button>
-                <button type="button" className="row-action" aria-label="Eliminar lección" title="Eliminar" onClick={() => void deleteLesson(conversation.id)}>×</button>
-              </div>
-            ))
-          )}
-        </nav>
-
-        <div className="sidebar-foot">
-          {user ? (
-            <>
-              <div className="account-row">
-                <span className="account-avatar"><PersonIcon size={16} /></span>
-                <span className="account-name">{user.name ?? user.email}</span>
-              </div>
-              <button className="ghost-button" onClick={() => void logout()}>Salir</button>
-            </>
-          ) : (
-            <button className="ghost-button" onClick={() => openAuth("login")}>
-              {guest ? "Entrar" : "Iniciar sesión"}
-            </button>
-          )}
-        </div>
-      </aside>
+      <Sidebar
+        open={sidebarOpen}
+        conversations={conversations}
+        activeId={conversationId}
+        query={lessonQuery}
+        showArchived={showArchived}
+        user={user}
+        guest={guest}
+        actions={lessonActions}
+        onClose={() => { log("ui", "cerrando sidebar"); setSidebarOpen(false); }}
+        onNewLesson={startNewLesson}
+        onQueryChange={changeQuery}
+        onToggleArchived={toggleArchived}
+        onLogin={() => openAuth("login")}
+        onLogout={() => void logout()}
+      />
 
       <main className="workspace" id="main">
-        <button
-          className="floating-icon menu-fab sidebar-open"
-          onClick={() => { log("ui", "abriendo sidebar"); setSidebarOpen(true); }}
-          aria-label="Abrir menú"
-        >
-          <MenuIcon size={19} />
-        </button>
-        <button
-          className="floating-icon theme-fab"
-          onClick={() => {
-            const next = theme === "dark" ? "light" : "dark";
-            log("ui", `cambiando tema a ${next}`);
-            useAppStore.getState().setTheme(next);
-          }}
-          aria-label={theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
-          title={theme === "dark" ? "Tema claro" : "Tema oscuro"}
-        >
-          {theme === "dark" ? <LightModeIcon size={19} /> : <DarkModeIcon size={19} />}
-        </button>
-        <button
-          className="floating-icon tts-fab"
-          onClick={() => {
-            const next = !piperEnabled;
-            setPiperWebEnabled(next);
-            setPiperEnabled(next);
-            log("voz", next ? "Piper local activado" : "Piper local desactivado");
-          }}
-          aria-label={piperEnabled ? "Desactivar voz local Piper" : "Activar voz local Piper"}
-          title={piperEnabled ? "Voz local Piper activada" : "Usar voz local Piper (WASM)"}
-        >
-          {piperEnabled ? "🎧" : "🔈"}
-        </button>
+        <WorkspaceTools
+          theme={theme}
+          piperEnabled={piperEnabled}
+          onOpenSidebar={() => { log("ui", "abriendo sidebar"); setSidebarOpen(true); }}
+          onToggleTheme={toggleTheme}
+          onTogglePiper={togglePiper}
+        />
+        <WorkspaceHeader title={lessonTitle} status={status} running={running} />
 
-        <header className="workspace-header">
-          <div>
-            <span className="workspace-eyebrow">Lección visual</span>
-            <h1>{lessonTitle}</h1>
-          </div>
-          <span className={running ? "status-pill is-running" : "status-pill"}>
-            {running ? "Creando escena…" : status === "done" ? "Lección lista" : "Listo para empezar"}
-          </span>
-        </header>
-
-        <div className="canvas">
+        <div className={world ? "canvas" : "canvas is-empty"}>
           <div className="canvas-stage" ref={stageHost} role="img" aria-label="Escena animada de la lección" />
         </div>
 
+        {!world && <EmptyState />}
+
         {world && duration > 0 && (
-          <div className="lesson-player" role="group" aria-label="Reproducción de la lección">
-            <button
-              type="button"
-              className="player-button"
-              onClick={togglePlay}
-              aria-label={playing ? "Pausar lección" : "Reproducir lección"}
-              title={playing ? "Pausar" : "Reproducir"}
-            >
-              {playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
-            </button>
-            <input
-              type="range"
-              className="player-range"
-              min={0}
-              max={Math.max(1, Math.round(duration))}
-              step={100}
-              value={Math.min(Math.round(playhead), Math.max(1, Math.round(duration)))}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                stage.current?.seek(next);
-                setPlayhead(next);
-                log("ui", `seek ${next} ms`);
-              }}
-              aria-label="Posición de la lección"
-              aria-valuetext={`${formatTime(playhead)} de ${formatTime(duration)}`}
-            />
-            <button
-              type="button"
-              className="player-button"
-              onClick={repeatFromHere}
-              aria-label="Repetir la explicación desde aquí"
-              title="Repetir desde aquí"
-            >
-              ↺
-            </button>
-            <span className="player-time">
-              {formatTime(playhead)} / {formatTime(duration)}
-            </span>
-          </div>
+          <LessonPlayer
+            playing={playing}
+            playhead={playhead}
+            duration={duration}
+            onToggle={togglePlay}
+            onRepeat={repeatFromHere}
+            onSeek={seek}
+            timeLabel={formatTime}
+          />
         )}
+
+        <LessonCaption caption={caption} wordData={wordData} playhead={playhead} />
+        <LessonTranscript entries={transcript} timeLabel={formatTime} />
 
         {selectedEntity && (
-          <div className="selection-bar" role="status">
-            <span>Seleccionado: <strong>{selectedEntity.label}</strong></span>
-            <button type="button" onClick={() => handleExplain(selectedEntity.id)}>Explicar</button>
-            <button type="button" aria-label="Deseleccionar" onClick={() => stage.current?.clearSelection?.()}>×</button>
-          </div>
-        )}
-        {caption && (
-          <p className="space-caption" aria-live="polite">
-            {wordData && wordData.text === caption ? (
-              wordData.timings.map((timing, index) => (
-                <span key={`${timing.word}-${index}`} className={index === activeWord ? "word-active" : undefined}>
-                  {timing.word}{" "}
-                </span>
-              ))
-            ) : (
-              caption
-            )}
-          </p>
-        )}
-        {transcript.length > 0 && (
-          <ol className="lesson-transcript" aria-label="Transcripción de la lección">
-            {transcript.map((entry) => (
-              <li key={entry.id}>
-                <span className="transcript-time">{formatTime(entry.t)}</span>
-                <span>{entry.text}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {error && (
-          <div className="space-error" role="alert" aria-live="polite">
-            <span>{error}</span>
-            <button type="button" onClick={() => window.location.reload()}>Reintentar</button>
-          </div>
+          <SelectionBar
+            label={selectedEntity.label}
+            onExplain={() => handleExplain(selectedEntity.id)}
+            onClear={() => stage.current?.clearSelection?.()}
+          />
         )}
 
-        <form
-          className="composer"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void launch(draft);
-          }}
-        >
-          <button
-            type="button"
-            className="rate-button"
-            onClick={() => {
-              const index = SPEEDS.indexOf(rate);
-              const next = index < 0 ? SPEEDS[0]! : SPEEDS[(index + 1) % SPEEDS.length]!;
-              useAppStore.getState().setRate(next);
-              stage.current?.setRate(next);
-              scheduler.current?.setRate(next);
-              log("ui", `velocidad ${next}×`);
-            }}
-            aria-label={`Velocidad ${rate}×, cambiar`}
-            title="Velocidad de narración"
-          >
-            <SpeedIcon size={15} />
-            <span>{rate}×</span>
-          </button>
-          <label className="sr-only" htmlFor="lesson-input">Mensaje</label>
-          <input
-            id="lesson-input"
-            name="message"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="¿Qué quieres aprender hoy?…"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <button type="submit" className="send-button" disabled={busy || running || !draft.trim()}>
-            {busy || running ? <><span className="progress-indicator" aria-hidden="true" /> Enviando</> : <><SendIcon size={17} /> Enviar</>}
-          </button>
-        </form>
+        {error && <ErrorNotice message={error} onRetry={retryRun} />}
+
+        <Composer
+          draft={draft}
+          rate={rate}
+          busy={busy}
+          running={running}
+          hasWorld={Boolean(world)}
+          onDraftChange={setDraft}
+          onSubmit={() => void launch(draft)}
+          onCycleRate={cycleRate}
+        />
+
+        {!world && <Suggestions onPick={fillDraft} />}
       </main>
 
       {authModal && <AuthModal mode={authModal} onClose={() => triggerRef.current?.focus()} />}
+      <Toaster />
     </div>
   );
 }

@@ -174,8 +174,14 @@ export function subscribeToEvents(
     withCredentials: true,
   });
   const seen = new Set<string>();
+  // A terminal event is authoritative: EventSource fires `error` as soon as
+  // the server closes the connection, and that must not replace the real
+  // agent error (e.g. LLM_FAILED) with a generic network message.
+  let terminal = false;
+  let reported = false;
   source.onopen = () => {
     log("sse", `stream abierto · ${conversationId}`);
+    reported = false;
     onOpen?.();
   };
   const handler = (message: MessageEvent<string>) => {
@@ -188,6 +194,7 @@ export function subscribeToEvents(
     try {
       const event = JSON.parse(message.data) as RealtimeEvent;
       logDev("sse", `evento ${event.type}`, event);
+      if (event.type === "error" || event.type === "done") terminal = true;
       onEvent(event, id);
     } catch (cause) {
       logError("sse", "trama malformada descartada", cause);
@@ -200,6 +207,13 @@ export function subscribeToEvents(
     source.addEventListener(type, handler as EventListener);
   }
   source.onerror = (cause) => {
+    if (terminal) {
+      log("sse", "stream cerrado tras evento terminal");
+      source.close();
+      return;
+    }
+    if (reported) return;
+    reported = true;
     logError("sse", "conexión perdida o rechazada", cause);
     onError?.(new Error("Se perdió la conexión con el stream de la lección."));
   };

@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import { log } from "../features/debug/log";
+import { log } from "../debug/log";
 import type { RealtimeEvent, World } from "@junxef/shared";
-import type { Conversation, User } from "../features/api/client";
+import type { Conversation, User } from "../api/client";
 
 export type RunStatus = "idle" | "starting" | "running" | "done" | "error";
 export type AuthMode = "login" | "register" | "reset";
@@ -107,7 +107,9 @@ export const useAppStore = create<AppState>((set) => ({
     }
     set({ theme });
   },
-  setError: (error) => set({ error }),
+  // A failed run never emits `done`, so the status has to leave `running`
+  // here or the composer stays disabled and the header reads "Creando escena…".
+  setError: (error) => set((state) => ({ error, status: error ? "error" : state.status })),
   resetSession: () => set({ conversationId: null, runId: null, world: null, status: "idle", events: [], caption: "", error: null }),
   reset: () => set((state) => ({
     user: null,

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, InputHTMLAttributes, Ref } from "react";
-import type { AuthMode } from "../../store/useAppStore";
+import type { AuthMode } from "../store/useAppStore";
 import { authApi, conversationsApi } from "../api/client";
-import { useAppStore } from "../../store/useAppStore";
+import { useAppStore } from "../store/useAppStore";
 import { log, logError } from "../debug/log";
 import { CloseIcon } from "../ui/icons";
 

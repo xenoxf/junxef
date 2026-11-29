@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { timingsFromBoundaries } from "../src/features/narration/audio-scheduler";
+import { timingsFromBoundaries } from "../src/narration/audio-scheduler";
 
 describe("karaoke word timings", () => {
   it("convierte los eventos onboundary de Web Speech en intervalos por palabra", () => {

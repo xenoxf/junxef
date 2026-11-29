@@ -1,0 +1,166 @@
+/* Sidebar — a reading column: an index of lessons, not a second workspace.
+   Left-aligned text, hairline separators, no cards and no competing accents. */
+
+.sidebar {
+  position: relative; z-index: 20;
+  width: 272px; flex: 0 0 272px;
+  display: flex; flex-direction: column; min-height: 0;
+  padding: 0 12px 12px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+  transition: transform 320ms var(--ease), margin-right 320ms var(--ease);
+}
+.app-shell.sidebar-closed .sidebar { transform: translateX(-100%); margin-right: -272px; }
+
+.sidebar-head {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 66px; flex: 0 0 66px; padding: 0 2px 0 4px;
+}
+.brand {
+  font-family: var(--font-mark);
+  font-size: 25px; font-weight: 400; letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.icon-button {
+  width: 32px; height: 32px; flex: 0 0 32px;
+  display: grid; place-items: center;
+  border: none; border-radius: 8px;
+  background: transparent; color: var(--ink-soft);
+}
+.icon-button:hover { background: var(--hover); color: var(--ink); }
+
+/* The one primary action: object-like, quiet, never a filled brand button. */
+.new-lesson {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; height: 40px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--raised); color: var(--ink);
+  font-size: 13.5px; font-weight: 500; text-align: left;
+}
+.new-lesson svg { color: var(--accent); }
+.new-lesson:hover { border-color: var(--line-strong); background: var(--hover); }
+
+.lesson-tools {
+  display: flex; align-items: center; gap: 6px;
+  margin: 16px 0 0;
+}
+.search-field {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 10px;
+  border-radius: 8px;
+  background: var(--hover); color: var(--ink-faint);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.search-field:focus-within {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.lesson-search {
+  flex: 1; min-width: 0; height: 100%;
+  border: none; outline: none; background: transparent;
+  color: var(--ink); font-size: 13px;
+}
+.lesson-search::placeholder { color: var(--ink-faint); }
+.tool-button { width: 34px; height: 34px; flex: 0 0 34px; }
+.tool-button[aria-pressed="true"] {
+  background: var(--accent-soft); color: var(--accent);
+}
+
+/* A chronological index. Group labels are sentence case: they describe
+   when, they do not shout like section eyebrows. */
+.lesson-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  margin: 14px -4px 0; padding: 0 4px 8px;
+  display: grid; align-content: start; gap: 16px;
+  scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+}
+.lesson-group { display: grid; gap: 2px; }
+.lesson-group-title {
+  display: block; padding: 0 10px 6px;
+  color: var(--ink-faint); font-size: 11.5px; font-weight: 500;
+}
+.lesson-row { position: relative; display: flex; align-items: center; }
+.lesson-row::before {
+  content: ""; position: absolute; left: 0; top: 9px; bottom: 9px;
+  width: 2px; border-radius: 2px; background: var(--accent); opacity: 0;
+  transition: opacity 140ms ease;
+}
+.lesson-row.is-active::before { opacity: 1; }
+
+.lesson-item {
+  flex: 1; min-width: 0;
+  display: grid; gap: 1px;
+  padding: 8px 10px 8px 12px;
+  border: none; border-radius: 9px;
+  background: transparent; color: var(--ink); text-align: left;
+}
+.lesson-item:hover { background: var(--hover); }
+.lesson-item.is-active { background: var(--active); }
+.lesson-title {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; line-height: 18px;
+}
+.lesson-item.is-active .lesson-title { font-weight: 600; }
+.lesson-preview {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-faint); font-size: 11.5px; line-height: 16px;
+}
+.lesson-item.is-active .lesson-preview { color: var(--ink-soft); }
+
+.row-action {
+  flex: 0 0 26px; width: 26px; height: 28px;
+  display: grid; place-items: center;
+  border: none; border-radius: 6px;
+  background: transparent; color: var(--ink-soft); opacity: 0;
+}
+.lesson-row:hover .row-action,
+.lesson-row:focus-within .row-action { opacity: 1; }
+.row-action:hover { background: var(--active); color: var(--ink); }
+.row-action.is-danger:hover { color: #b3392f; }
+:root[data-theme="dark"] .row-action.is-danger:hover { color: #f0a095; }
+
+.sidebar-empty {
+  margin: 0; padding: 8px 10px;
+  color: var(--ink-faint); font-size: 12px; line-height: 1.6;
+}
+.section-label {
+  display: block; padding: 0 10px 6px;
+  color: var(--ink-faint); font-size: 11.5px; font-weight: 500;
+}
+
+.sidebar-foot {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  border-top: 1px solid var(--line); padding-top: 12px;
+}
+.account-row { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+.account-avatar {
+  width: 28px; height: 28px; flex: 0 0 28px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  font-family: var(--font-mark); font-size: 14px; line-height: 1;
+}
+.account-name {
+  min-width: 0; color: var(--ink);
+  font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.logout-button { margin-left: auto; }
+.ghost-button {
+  min-height: 32px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--ink);
+  font-size: 12.5px; font-weight: 500; text-align: left;
+}
+.ghost-button:hover { background: var(--hover); border-color: var(--line-strong); }
+
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed; inset: 0 auto 0 0; height: 100%;
+    box-shadow: 12px 0 40px rgba(0, 0, 0, 0.12);
+  }
+  .app-shell.sidebar-closed .sidebar { margin-right: 0; }
+}
+@media (hover: none) {
+  .row-action { opacity: 1; }
+}
