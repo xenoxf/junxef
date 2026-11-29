@@ -188,7 +188,7 @@ describe("NarrationSocket", () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it("no reconecta con un token de un solo uso ya consumido", () => {
+  it("reanuda la suscripción con el mismo token tras perder el socket", () => {
     vi.useFakeTimers();
     const onError = vi.fn();
     const socket = new NarrationSocket();
@@ -197,10 +197,16 @@ describe("NarrationSocket", () => {
 
     ws.onopen?.();
     ws.emit({ event: "subscribed", data: { runId: "run-1" } });
-    ws.drop();
-    vi.advanceTimersByTime(5000);
 
-    expect(FakeWebSocket.instances).toHaveLength(1);
+    // El token sigue vigente hasta expirar: reconecta con presupuesto fresco.
+    for (const wait of [300, 600, 1200]) {
+      FakeWebSocket.latest().drop();
+      vi.advanceTimersByTime(wait);
+    }
+    expect(FakeWebSocket.instances).toHaveLength(4);
+
+    FakeWebSocket.latest().drop();
+    vi.advanceTimersByTime(5000);
     expect(onError).toHaveBeenCalledTimes(1);
   });
 

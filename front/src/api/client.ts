@@ -233,12 +233,10 @@ export class NarrationSocket {
   private closeActive: (() => void) | null = null;
 
   /**
-   * Connects to the narration bus. Retries a connection that drops *before*
-   * subscribing with a bounded exponential backoff; after a successful
-   * subscribe the gateway has consumed the one-time token, so a reconnect
-   * cannot work and we stop instead of reporting a never-ending failure. The
-   * optional callback lets callers surface the problem (AudioScheduler falls
-   * back to browser speech when no audio chunks arrive).
+   * Connects to the narration bus. The token stays valid until expiry and is
+   * bound to the authenticated user, so a dropped socket can resubscribe with
+   * bounded exponential backoff. The optional callback lets callers surface a
+   * definitive failure (AudioScheduler falls back to browser speech).
    */
   connect(
     token: string,
@@ -333,10 +331,11 @@ export class NarrationSocket {
         if (current === ws) current = null;
         if (this.socket === ws) this.socket = null;
         if (subscribed) {
-          // The token is single-use: reconnecting with the same one would be
-          // rejected. Stop here and let the scheduler speak locally.
-          report("Se perdió la narración; se usará la voz del navegador.");
-          return;
+          // A new transport is allowed as long as the run token has not
+          // expired; give it a fresh retry budget before giving up on audio.
+          subscribed = false;
+          attempts = 0;
+          log("ws", "socket caído tras suscripción; reintentando con el mismo token");
         }
         if (attempts >= RECONNECT_MAX_ATTEMPTS) {
           report("No se pudo conectar con la narración; se usará la voz del navegador.");

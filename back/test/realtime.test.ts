@@ -218,7 +218,7 @@ describe("NarrationGateway", () => {
     expect(bus.listeners("run-1")).toBe(0);
   });
 
-  it("consumes a valid one-time token and registers the socket for its run", async () => {
+  it("keeps a valid token reusable until expiry so a dropped socket can resubscribe", async () => {
     cache.store.set("stream-token:tok-1", claim());
     const client = socket();
     expect(await gateway.subscribe(client, { token: "tok-1" })).toEqual({
@@ -226,12 +226,47 @@ describe("NarrationGateway", () => {
       data: { runId: "run-1" },
     });
     expect(cache.get).toHaveBeenCalledWith("stream-token:tok-1");
-    expect(cache.del).toHaveBeenCalledWith("stream-token:tok-1");
+    expect(cache.del).not.toHaveBeenCalledWith("stream-token:tok-1");
     expect(bus.listeners("run-1")).toBe(1);
     expect(await gateway.subscribe(socket(), { token: "tok-1" })).toEqual({
-      event: "error",
-      data: { code: "INVALID_TOKEN" },
+      event: "subscribed",
+      data: { runId: "run-1" },
     });
+  });
+
+  it("binds the token to the user authenticated by the handshake cookie", async () => {
+    const auth = {
+      validateSession: vi.fn(async () => ({ userId: "usr-1" })),
+      validateGuest: vi.fn(async () => null),
+    };
+    const guarded = new NarrationGateway(bus, cache, auth as never);
+    const client = socket();
+    await guarded.handleConnection(
+      client,
+      { headers: { cookie: "junxef_session=ses-1" } } as never,
+    );
+
+    cache.store.set("stream-token:other", claim({ userId: "usr-2" }));
+    expect(await guarded.subscribe(client, { token: "other" })).toEqual({
+      event: "error", data: { code: "FORBIDDEN" },
+    });
+
+    cache.store.set("stream-token:mine", claim({ userId: "usr-1" }));
+    expect(await guarded.subscribe(client, { token: "mine" })).toEqual({
+      event: "subscribed", data: { runId: "run-1" },
+    });
+  });
+
+  it("rejects a subscription from a socket with no valid session", async () => {
+    const auth = { validateSession: vi.fn(async () => null), validateGuest: vi.fn(async () => null) };
+    const guarded = new NarrationGateway(bus, cache, auth as never);
+    const client = socket();
+    await guarded.handleConnection(client, { headers: {} } as never);
+    cache.store.set("stream-token:tok-anon", claim({ userId: "usr-1" }));
+    expect(await guarded.subscribe(client, { token: "tok-anon" })).toEqual({
+      event: "error", data: { code: "UNAUTHORIZED" },
+    });
+    expect(bus.listeners("run-1")).toBe(0);
   });
 
   it("broadcasts audio only to open sockets of the claimed run", async () => {
