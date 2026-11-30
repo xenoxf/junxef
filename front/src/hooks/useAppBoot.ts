@@ -19,11 +19,14 @@ function loadInitialData(): Promise<BootResult> {
     let guestCreated = false;
     let error: string | null = null;
     let historyError: string | null = null;
+
+    // Step 1: Check for existing user session
     try {
       user = (await authService.me()).user;
       log("auth", `sesión de usuario · ${user.email}`);
     } catch {
       log("auth", "sin sesión de usuario, probando invitado");
+      // Step 2: Create guest session
       try {
         await authService.guest();
         log("auth", "sesión de invitado creada");
@@ -33,14 +36,31 @@ function loadInitialData(): Promise<BootResult> {
         error = toErrorMessage(cause);
       }
     }
+
+    // Step 3: Load conversation history (guest session should now be active)
     let items: Conversation[] = [];
     try {
       items = await conversationService.list();
       log("app", `historial cargado · ${items.length} lecciones`);
     } catch (cause) {
-      logError("app", "no se pudo cargar el historial", cause);
-      historyError = toErrorMessage(cause);
+      // If guest session failed, try creating one fresh
+      if (!guestCreated) {
+        try {
+          log("auth", "intentando crear sesión de invitado después del fallo de historial");
+          await authService.guest();
+          // Retry the conversation list after guest session creation
+          items = await conversationService.list();
+          log("app", `historial cargado tras crear invitado · ${items.length} lecciones`);
+        } catch (cause2) {
+          logError("app", "no se pudo cargar el historial incluso después de crear invitado", cause2);
+          historyError = toErrorMessage(cause2);
+        }
+      } else {
+        logError("app", "no se pudo cargar el historial", cause);
+        historyError = toErrorMessage(cause);
+      }
     }
+
     return { user, guestCreated, items, error, historyError };
   })();
   return bootPromise;
