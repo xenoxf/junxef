@@ -184,7 +184,7 @@ export class AgentService {
     return result;
   }
 
-  private async loadHistory(
+  async loadHistory(
     conversationId: string,
   ): Promise<Array<{ role: "user" | "assistant"; content: string }>> {
     const stored = await this.store.loadHistory(conversationId);
@@ -199,7 +199,7 @@ export class AgentService {
     }
   }
 
-  private async appendHistory(
+  async appendHistory(
     conversationId: string,
     messages: Array<{ role: "user" | "assistant"; content: string }>,
   ): Promise<void> {

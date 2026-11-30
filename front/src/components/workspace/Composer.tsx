@@ -1,26 +1,22 @@
-import { SendIcon, SpeedIcon } from "../ui/icons";
+import { SendIcon } from "../ui/icons";
 import styles from "../../styles/Composer.module.css";
 
 interface ComposerProps {
   draft: string;
-  rate: number;
   busy: boolean;
   running: boolean;
   hasWorld: boolean;
   onDraftChange: (draft: string) => void;
   onSubmit: () => void;
-  onCycleRate: () => void;
 }
 
 export function Composer({
   draft,
-  rate,
   busy,
   running,
   hasWorld,
   onDraftChange,
   onSubmit,
-  onCycleRate,
 }: ComposerProps) {
   return (
     <form
@@ -38,7 +34,7 @@ export function Composer({
         name="message"
         autoComplete="off"
         spellCheck={false}
-        placeholder="¿Qué quieres aprender hoy?…"
+        placeholder="Hola, ¿qué buscas?…"
         value={draft}
         onChange={(event) => onDraftChange(event.target.value)}
       />

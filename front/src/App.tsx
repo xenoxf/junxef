@@ -16,7 +16,7 @@ import { useAppBoot } from "./hooks/useAppBoot";
 import { useLessonActions } from "./hooks/useLessonActions";
 import { useLessonRun } from "./hooks/useLessonRun";
 import { useStage } from "./hooks/useStage";
-import { formatTime, SPEEDS } from "./lib/format";
+import { formatTime } from "./lib/format";
 import { isPiperWebEnabled, setPiperWebEnabled } from "./services/narration/piperWeb";
 import { log } from "./services/logService";
 import { toTranscript } from "./services/transcriptService";
@@ -31,7 +31,6 @@ export function App() {
   const caption = useAppStore((state) => state.caption);
   const status = useAppStore((state) => state.status);
   const authModal = useAppStore((state) => state.authModal);
-  const rate = useAppStore((state) => state.rate);
   const events = useAppStore((state) => state.events);
 
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 900);
@@ -130,14 +129,6 @@ export function App() {
     }
   };
 
-  const cycleRate = () => {
-    const index = SPEEDS.indexOf(rate as (typeof SPEEDS)[number]);
-    const next = index < 0 ? SPEEDS[0]! : SPEEDS[(index + 1) % SPEEDS.length]!;
-    useAppStore.getState().setRate(next);
-    stage.setRate(next);
-    run.setRate(next);
-    log("ui", `velocidad ${next}×`);
-  };
 
   const togglePiper = () => {
     const next = !piperEnabled;
@@ -232,13 +223,11 @@ export function App() {
 
         <Composer
           draft={draft}
-          rate={rate}
           busy={run.busy}
           running={running}
           hasWorld={Boolean(world) || switchingLesson}
           onDraftChange={setDraft}
           onSubmit={() => void run.launch(draft)}
-          onCycleRate={cycleRate}
         />
       </Workspace>
 
