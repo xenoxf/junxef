@@ -1,5 +1,6 @@
 import { CaptionIcon, HeadphonesIcon, MenuIcon, VolumeIcon } from "../ui/icons";
 import styles from "../../styles/WorkspaceTools.module.css";
+import { PanelLeft } from "lucide-react";
 
 interface WorkspaceToolsProps {
   piperEnabled: boolean;
@@ -25,7 +26,7 @@ export function WorkspaceTools({
         aria-label="Abrir menú"
         data-testid="open-sidebar"
       >
-        <MenuIcon size={19} />
+        <PanelLeft size={18} />
       </button>
       <button
         type="button"
