@@ -11,7 +11,7 @@ import {
 } from "@junxef/shared";
 import { CACHE_PORT, type CachePort } from "../../domain/ports";
 import { ConversationStore } from "../../infrastructure/postgres/conversation-store.js";
-import { DUMMY_HASH, hashPassword, verifyPassword } from "./password";
+import { hashPassword, verifyPassword } from "./password";
 import { MailerService } from "./mailer.service";
 
 export interface User {
@@ -55,7 +55,6 @@ export class AuthService {
     const normalized = normalizeEmail(email);
     this.assertPassword(password);
     const existing = await this.findByEmail(normalized);
-    if (!existing) await verifyPassword(password, DUMMY_HASH);
     if (existing) {
       throw new ConflictException("No se pudo crear la cuenta");
     }
@@ -74,10 +73,9 @@ export class AuthService {
 
   async login(email: string, password: string, guestId?: string): Promise<AuthResult> {
     const user = await this.findByEmail(normalizeEmail(email));
-    const valid = user
-      ? await verifyPassword(password, user.passwordHash)
-      : await verifyPassword(password, DUMMY_HASH);
-    if (!user || !valid) throw new UnauthorizedException("Credenciales inválidas");
+    if (!user) throw new UnauthorizedException("Credenciales inválidas");
+    const valid = await verifyPassword(password, user.passwordHash);
+    if (!valid) throw new UnauthorizedException("Credenciales inválidas");
     if (guestId) await this.claimGuest(guestId, user.id);
     return { user: publicUser(user), session: await this.createSession(user.id) };
   }
