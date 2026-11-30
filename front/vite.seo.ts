@@ -1,16 +1,10 @@
 import type { Plugin } from "vite";
 
-/** Normalises VITE_SITE_URL to an origin with no trailing slash. */
 export function siteOrigin(siteUrl: string | undefined): string {
   const value = (siteUrl ?? "").trim().replace(/\/+$/, "");
   return /^https?:\/\//i.test(value) ? value : "";
 }
 
-/**
- * Resolves the URL-dependent tags in index.html. When no public URL is
- * configured we remove them instead of shipping a canonical pointing at
- * localhost (or a literal placeholder).
- */
 export function applySeoMetadata(html: string, origin: string): string {
   if (!origin) {
     return html
@@ -20,7 +14,6 @@ export function applySeoMetadata(html: string, origin: string): string {
   return html.replaceAll("__SITE_URL__", origin);
 }
 
-/** Emits robots.txt always and sitemap.xml when a public origin is known. */
 export function seoPlugin(siteUrl: string | undefined): Plugin {
   const origin = siteOrigin(siteUrl);
 

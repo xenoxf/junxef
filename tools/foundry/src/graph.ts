@@ -28,7 +28,6 @@ const overlaps = (a: string[], b: string[]): boolean =>
     b.some((right) => left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`)),
   );
 
-/** Topological waves plus ownership checks. Two tasks in a wave must not touch the same paths. */
 export const buildWaves = (tasks: Task[]): GraphResult => {
   const errors: string[] = [];
   const byId = new Map(tasks.map((task) => [task.id, task]));

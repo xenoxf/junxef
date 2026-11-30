@@ -1,19 +1,3 @@
-/**
- * Prueba de carga mínima, sin dependencias nuevas: mide el flujo completo
- * POST /conversations/:id/messages + SSE hasta `done` con N usuarios en
- * paralelo. Solo registra contadores y latencias (no prompts ni contenido),
- * coherente con la política "sin analítica".
- *
- * Uso:
- *   node scripts/load-test.mjs                       # 10 usuarios contra :3001
- *   USERS=25 BASE_URL=http://127.0.0.1:3001/api/v1 node scripts/load-test.mjs
- *
- * Cada usuario virtual crea su propia sesión de invitado y conversación, abre
- * el SSE antes de enviar el mensaje y espera el evento `done`. La cuenta de
- * rate limit es por IP: si USERS es alto, el backend puede devolver 429 y eso
- * forma parte de la medida. Para comparar latencias puras, ejecuta contra una
- * instancia dedicada con el rate limit relajado.
- */
 import { performance } from "node:perf_hooks";
 
 const baseUrl = (process.env.BASE_URL ?? "http://127.0.0.1:3001/api/v1").replace(/\/$/, "");
@@ -78,7 +62,6 @@ async function jsonRequest(path, { method = "GET", cookies, csrf, body } = {}) {
   }
 }
 
-/** Lee el stream SSE hasta `done`/`error` o timeout, midiendo desde `startedAt`. */
 async function consumeSse(path, cookies, startedAt) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), sseTimeoutMs);
@@ -168,8 +151,6 @@ async function virtualUser(index) {
     timings.postMs = round(now() - postStartedAt);
     if (!posted.data?.accepted) throw new Error("POST /messages no fue aceptado (202)");
 
-    // SSE es reanudable desde after=0: abrirlo después del POST no pierde
-    // eventos y evita dejar una petición colgada si el POST falla.
     const sse = await consumeSse(`/conversations/${id}/stream?after=0`, guest.cookies, postStartedAt);
     return { index, ok: sse.ok, outcome: sse.outcome, ...timings, ...sse };
   } catch (error) {

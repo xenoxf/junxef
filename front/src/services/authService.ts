@@ -8,7 +8,6 @@ import type {
   UserSession,
 } from "../types/auth";
 
-/** Everything the app can do with the authentication API. */
 export const authService = {
   guest: () => request<GuestResult>("/auth/guest", { method: "POST", body: "{}" }),
   me: () => request<MeResult>("/auth/me"),

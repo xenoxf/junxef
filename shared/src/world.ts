@@ -48,7 +48,6 @@ export const CameraSchema = z
   .strict();
 export type Camera = z.infer<typeof CameraSchema>;
 
-/** A camera move on the lesson clock. Multiple cues compose a camera path. */
 export const CameraCueSchema = z
   .object({
     atMs: z.number().nonnegative(),
@@ -191,10 +190,8 @@ export const WorldSnapshotSchema = z
   .strict();
 export type WorldSnapshot = z.infer<typeof WorldSnapshotSchema>;
 
-/** Light paper tone used when a scene does not specify a background. */
 export const DEFAULT_SCENE_BACKGROUND = "#f6f7f5";
 
-/** Rough duration used to reserve timeline space before audio exists. */
 export function estimateNarrationMs(text: string, rate = 1): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   const wordsPerSecond = 2.6 * Math.max(0.25, rate);
@@ -205,10 +202,6 @@ export function narrationEndMs(segment: NarrationSegment): number {
   return segment.t + (segment.durationMs ?? estimateNarrationMs(segment.text, segment.rate));
 }
 
-/**
- * The lesson ends when the last visual or spoken cue ends. Keeping this in one
- * place means the timeline, the stage clock and the agent all agree.
- */
 export function worldDurationMs(world: World): number {
   const animationEnd = Object.values(world.entities).flatMap((entity) => {
     const own = (entity.meta?.animations ?? []).map(

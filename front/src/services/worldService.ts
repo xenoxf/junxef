@@ -3,7 +3,6 @@ import { request } from "./client";
 import { conversationService } from "./conversationService";
 import type { ApplyDeltaResult, SnapshotUpload } from "../types/world";
 
-/** Reads/writes the animated scene and uploads agent snapshots. */
 export async function getWorld(conversationId: string): Promise<World | null> {
   const data = await conversationService.get(conversationId);
   return data.world;

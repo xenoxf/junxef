@@ -69,7 +69,7 @@ describe("OpenRouter adapter", () => {
         tools: [],
       }),
     ).rejects.toThrow();
-    expect(fetchMock).toHaveBeenCalledTimes(6); // 2 free models × 3 attempts, paid ignored
+    expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 
   it("maps sanitized tool names back to dotted names", async () => {
@@ -132,7 +132,6 @@ describe("OpenRouter adapter", () => {
     });
     expect(result.text).toBe("ok");
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    // Every retry attempt is cancellable, not just the first one.
     expect(fetchMock.mock.calls.every((call) => (call[1] as RequestInit).signal instanceof AbortSignal)).toBe(true);
   });
 
@@ -157,7 +156,7 @@ describe("OpenRouter adapter", () => {
         tools: [],
       }),
     ).rejects.toThrow();
-    expect(fetchMock).toHaveBeenCalledTimes(6); // 3 attempts × 2 models
+    expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 
   it.each([401, 403])(
@@ -183,8 +182,6 @@ describe("OpenRouter adapter", () => {
         }),
       ).rejects.toThrow("invalid api key");
 
-      // Authentication failures are not transient: no per-model retries and no
-      // fallback rotation, otherwise a bad key would burn 9 HTTP calls.
       expect(fetchMock).toHaveBeenCalledTimes(1);
     },
   );
@@ -236,7 +233,7 @@ describe("OpenRouter adapter", () => {
     controller.abort();
 
     await expect(pending).rejects.toBeInstanceOf(LlmAbortedError);
-    expect(fetchMock).toHaveBeenCalledTimes(1); // no retry and no model rotation
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(signals[0]?.aborted).toBe(true);
   });
 
@@ -285,8 +282,6 @@ describe("OpenRouter adapter", () => {
         messages: [],
         tools: [],
       });
-      // 2 retries × 1000 ms from Retry-After; a short 200 ms backoff would not
-      // have advanced far enough to issue the third call.
       await vi.advanceTimersByTimeAsync(2_500);
       await expect(pending).resolves.toMatchObject({ text: "ok" });
       expect(fetchMock).toHaveBeenCalledTimes(3);

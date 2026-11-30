@@ -19,7 +19,6 @@ interface WorkspaceProps {
   onToggleExplanation: () => void;
 }
 
-/** Layout shell around the scene: tools, status, stage host and floating UI. */
 export function Workspace({
   children,
   stageRef,

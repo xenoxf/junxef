@@ -27,7 +27,6 @@ export class WebResearchService {
       try {
         return JSON.parse(cached) as SearchResult[];
       } catch {
-        // cached payload corrupt: fall through to a fresh search
       }
     }
     const results = await searxngSearch(query, context);
@@ -36,8 +35,6 @@ export class WebResearchService {
   }
 
   async open(url: string): Promise<OpenedPage> {
-    // Validar también antes de consultar la caché: una clave envenenada no debe
-    // poder devolver contenido de una URL insegura. La clave es canónica.
     const safeUrl = assertPublicHttpUrl(url).toString();
     const key = `web-open:${safeUrl}`;
     const cached = await this.cache.get(key);
@@ -45,7 +42,6 @@ export class WebResearchService {
       try {
         return JSON.parse(cached) as OpenedPage;
       } catch {
-        // fall through
       }
     }
     const page = await readPage(safeUrl);

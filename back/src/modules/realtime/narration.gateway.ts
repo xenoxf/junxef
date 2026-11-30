@@ -17,7 +17,6 @@ import { NarrationBus } from "./narration-bus";
 export class NarrationGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server: Server | undefined;
 
-  /** Owner id derived from the handshake cookies, never from client payload. */
   private readonly owners = new WeakMap<WebSocket, string | null>();
 
   constructor(
@@ -70,9 +69,6 @@ export class NarrationGateway implements OnGatewayConnection, OnGatewayDisconnec
         if (!owner) return { event: "error", data: { code: "UNAUTHORIZED" } };
         if (claim.userId !== owner) return { event: "error", data: { code: "FORBIDDEN" } };
       }
-      // The token stays valid until expiry so a client that drops mid-run can
-      // resubscribe. Ownership is checked against the handshake cookie on every
-      // subscribe, so a leaked token cannot be used from another account.
       this.bus.register(claim.runId, socket);
       return { event: "subscribed", data: { runId: claim.runId } };
     } catch {

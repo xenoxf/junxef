@@ -6,12 +6,6 @@ import { getWorld, worldService } from "./worldService";
 
 const DEBOUNCE_MS = 120;
 
-/**
- * Interaction callbacks (pointermove, wheel) fire much faster than a POST can
- * complete. Coalescing them and flushing serially keeps the optimistic
- * revision in sync with the server, so two rapid gestures can never send the
- * same revision twice (which the backend rejects with 409).
- */
 export class UserDeltaQueue {
   private readonly ops = new Map<string, Record<string, unknown>>();
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -19,8 +13,6 @@ export class UserDeltaQueue {
 
   enqueue(ops: Array<Record<string, unknown>>, onError: (cause: unknown) => void): void {
     for (const op of ops) {
-      // Keeping the last value per control is enough: intermediate drag
-      // positions are not meaningful once the final one is committed.
       this.ops.set(`${op.op}:${op.id ?? "camera"}`, op);
     }
     if (this.timer !== null) clearTimeout(this.timer);
@@ -30,7 +22,6 @@ export class UserDeltaQueue {
     }, DEBOUNCE_MS);
   }
 
-  /** Drop deltas from a lesson that is being closed or unmounted. */
   clear(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
@@ -42,8 +33,6 @@ export class UserDeltaQueue {
     this.ops.clear();
     if (ops.length === 0) return;
 
-    // The chain is the authoritative serialiser: a second burst only reads
-    // the store after the first one's response has been applied.
     const task = this.chain.then(async () => {
       const conversation = useAppStore.getState().conversationId;
       const current = useAppStore.getState().world;
@@ -61,8 +50,6 @@ export class UserDeltaQueue {
           if (response?.world) useAppStore.getState().setWorld(response.world);
           return true;
         } catch (cause) {
-          // A concurrent agent delta can win the revision race. That is a real
-          // conflict: reload the authoritative revision and retry exactly once.
           if (cause instanceof ApiError && cause.status === 409) return false;
           throw cause;
         }

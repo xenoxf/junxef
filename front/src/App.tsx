@@ -22,10 +22,6 @@ import { log } from "./services/logService";
 import { toTranscript } from "./services/transcriptService";
 import { useAppStore } from "./store/useAppStore";
 
-/**
- * Composition root. All behaviour lives in focused hooks; this file only wires
- * their results into presentational components.
- */
 export function App() {
   const user = useAppStore((state) => state.user);
   const guest = useAppStore((state) => state.guest);
@@ -44,8 +40,6 @@ export function App() {
   const [selectedEntity, setSelectedEntity] = useState<{ id: string; label: string } | null>(null);
   const [piperEnabled, setPiperEnabled] = useState(isPiperWebEnabled);
   const [explanationOpen, setExplanationOpen] = useState(true);
-  // While a lesson is loading, keep the composer where it was and suppress the
-  // "new lesson" prompt: otherwise switching chats flashes the empty layout.
   const [switchingLesson, setSwitchingLesson] = useState(false);
 
   const stageHost = useRef<HTMLDivElement>(null);

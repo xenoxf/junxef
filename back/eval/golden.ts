@@ -6,7 +6,6 @@ export interface GoldenCase {
   minEntities: number;
 }
 
-/** Realistic, domain-diverse prompts. No case is special-cased in the code. */
 export const GOLDEN_CASES: GoldenCase[] = [
   {
     id: "deportes",

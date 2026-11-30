@@ -1,7 +1,3 @@
-/**
- * Plain console logging so every meaningful client action is observable while
- * developing. Prompt text is only logged in dev builds (no content in prod).
- */
 const PREFIX = "[junxef]";
 
 export function log(scope: string, message: string, data?: unknown): void {

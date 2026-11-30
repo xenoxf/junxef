@@ -41,9 +41,6 @@ const PHASE_BUDGET: Record<AgentMode, number> = {
   narrating: 5,
   reviewing: 6,
 };
-// The global cap must never be smaller than the sum of the per-phase budgets,
-// otherwise a well-behaved run is cut off before reviewing finishes and the
-// client sees a step-limit warning on what should have been a normal run.
 const MAX_STEPS = Object.values(PHASE_BUDGET).reduce((total, budget) => total + budget, 0);
 const MAX_SCREENSHOTS = 3;
 const KEEP_RECENT_MESSAGES = 12;
@@ -60,7 +57,6 @@ interface PlanRecord {
   updatedAt?: string;
 }
 
-/** Keep the shape and the useful fields of a tool result, but bound its size. */
 function compactToolValue(value: unknown, depth = 0): unknown {
   if (typeof value === "string") {
     return value.length > 240 ? `${value.slice(0, 240)}… (${value.length} chars)` : value;
@@ -78,15 +74,7 @@ function compactToolValue(value: unknown, depth = 0): unknown {
   return value;
 }
 
-/**
- * Compact old context without destroying the assistant/tool pairing that
- * providers require. Tool payloads are the biggest token sink, so they are
- * reduced to their status plus a bounded preview instead of being cut mid-JSON.
- * The preview keeps `data` (ids, plans, narration timings) because later phases
- * still need those references; only oversized arrays/strings are trimmed.
- */
 export function compactMessages(messages: LlmMessage[]): LlmMessage[] {
-  // Off-by-two: 13 or 14 messages already exceed the 12-message recent window.
   if (messages.length <= KEEP_RECENT_MESSAGES) return messages;
   const cutoff = messages.length - KEEP_RECENT_MESSAGES;
   return messages.map((message, index) => {
@@ -106,8 +94,6 @@ export function compactMessages(messages: LlmMessage[]): LlmMessage[] {
         };
         let content = JSON.stringify(compacted);
         if (content.length > MAX_OLD_MESSAGE_CHARS && parsed.data !== undefined) {
-          // Last resort: keep the result's keys so a later phase still knows
-          // what this call returned even when the preview does not fit.
           content = JSON.stringify({
             callId: parsed.callId,
             ok: parsed.ok,
@@ -127,7 +113,6 @@ export function compactMessages(messages: LlmMessage[]): LlmMessage[] {
     }
 
     if (message.role === "assistant" && message.tool_calls?.length) {
-      // The exact assistant message must stay intact for the tool protocol.
       return message;
     }
 
@@ -239,7 +224,6 @@ export interface RunInput {
   goal: string;
   imageDataUrl?: string;
   runId?: string;
-  /** Cancellation signal owned by AgentService; also forwarded to the LLM. */
   signal?: AbortSignal;
   history?: Array<{ role: "user" | "assistant"; content: string }>;
 }
@@ -295,16 +279,11 @@ export class AgentRunner {
     let summary: string | undefined;
     let screenshots = 0;
     let emptyTurns = 0;
-    // Only turns that actually called tools consume a phase's budget. Text-only
-    // turns are handled by `emptyTurns` and must not shorten a later phase.
     let toolTurnsInPhase = 0;
     let stepLimitReached = false;
     const signal = input.signal;
 
     const events: RealtimeEvent[] = [];
-    // Serial queue: Redis ordering is only guaranteed when one append settles
-    // before the next one is issued. Every emit awaits its own append, and
-    // `done` is emitted last, after the whole chain has resolved.
     let appendChain: Promise<void> = Promise.resolve();
     const emit = async (event: RealtimeEvent): Promise<void> => {
       events.push(event);
@@ -367,8 +346,6 @@ export class AgentRunner {
           signal,
         );
       } catch (error) {
-        // An abort (local signal or a cancel flag written by another process)
-        // is a cancellation, never an LLM failure to be retried by the client.
         if (await stopped()) {
           cancelled = true;
           break;
@@ -417,7 +394,6 @@ export class AgentRunner {
           cancelled = true;
           break;
         }
-        // Only tool names are kept for metrics; args and results stay out.
         toolCalls++;
         toolsUsed.add(call.name);
         if (call.name === "world.screenshot") screenshots++;
@@ -456,9 +432,6 @@ export class AgentRunner {
         if (result.control?.kind === "branch") {
           currentWorldId = String(result.control.value);
           currentWorld = await this.runtime.require(currentWorldId);
-          // `buildDelta` reads ctx.worldId and ctx.world.revision: both must
-          // follow the branch, otherwise ops from this call are committed to
-          // the source world (and at the source revision).
           ctx.worldId = currentWorldId;
           ctx.world = currentWorld;
         }
@@ -467,8 +440,6 @@ export class AgentRunner {
           ctx.world = currentWorld;
         }
         if (!result.ok && ctx.ops.length > 0) {
-          // A tool can throw after queueing ops. Nothing was committed, so the
-          // failed call must not leave partial state for the next attempt.
           ctx.ops = [];
         }
 
@@ -496,8 +467,6 @@ export class AgentRunner {
               }
             }
           } else {
-            // Definitive rejection: commit() has already dropped ctx.ops, but
-            // be defensive so no partial op can leak into a later retry.
             ctx.ops = [];
             result = {
               callId: call.id,
@@ -560,8 +529,6 @@ export class AgentRunner {
 
       if (cancelled) break;
 
-      // Some providers reject an assistant tool_calls message unless every call
-      // has a matching tool response. When a phase ends early, answer the rest.
       const answered = new Set(
         loopMessages
           .filter((message) => message.role === "tool" && message.tool_call_id)
@@ -591,8 +558,6 @@ export class AgentRunner {
         continue;
       }
 
-      // Reached only when the response contained tool calls: text-only turns
-      // were handled above and never spend a phase's tool-call budget.
       if (response.toolCalls.length > 0) {
         toolTurnsInPhase++;
         if (toolTurnsInPhase >= PHASE_BUDGET[phase]) {
@@ -616,20 +581,12 @@ export class AgentRunner {
     if (cancelled) {
       await emit({ type: "error", runId, code: "RUN_CANCELLED", message: "Run cancelado", retryable: false });
     } else if (!failed) {
-      // `done` is the terminal event for every non-error path, including when
-      // the global step limit was hit. The warning above is informational: the
-      // client must never keep waiting for a result after receiving it.
-      // All previous appends were awaited, so no event can overtake this one.
       await emit({ type: "done", runId, revision: currentWorld.revision });
     }
     if (stepLimitReached) {
       logRunError(runId, "límite de pasos alcanzado");
     }
 
-    // Final metrics "event": recorded in MetricsService memory only. It is
-    // intentionally NOT emitted through `emit`, so the SSE client and the
-    // cached event list keep the existing RealtimeEvent contract unchanged.
-    // Only IDs, counters, latencies and token usage cross this boundary.
     this.metrics?.recordRun({
       runId,
       conversationId: input.conversationId,
@@ -659,11 +616,6 @@ export class AgentRunner {
     };
   }
 
-  /**
-   * Forward cancellation to the provider and never wait longer than the abort
-   * itself, even if an adapter ignores its signal. The listener is always
-   * removed so a finished run cannot keep its controller alive.
-   */
   private async callLlm(request: LlmRequest, signal?: AbortSignal): Promise<LlmResponse> {
     if (!signal) return this.llm.act(request);
     if (signal.aborted) throw new LlmAbortedError();
@@ -672,7 +624,7 @@ export class AgentRunner {
       onAbort = () => reject(new LlmAbortedError());
       signal.addEventListener("abort", onAbort, { once: true });
     });
-    aborted.catch(() => undefined); // no unhandled rejection if the LLM wins
+    aborted.catch(() => undefined);
     try {
       return await Promise.race([this.llm.act(request, signal), aborted]);
     } finally {
@@ -693,13 +645,10 @@ export class AgentRunner {
           await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
           continue;
         }
-        // Definitive failure. Drop partial ops so the next attempt of this
-        // tool call cannot re-create entities that were already applied.
         ctx.ops = [];
         try {
           ctx.world = await this.runtime.require(worldId);
         } catch {
-          // Keep the previous snapshot: the run is about to report failure.
         }
         return {
           ok: false,
@@ -724,8 +673,6 @@ export class AgentRunner {
       });
       return;
     }
-    // Go through the same serial queue as step/done so a slow append cannot
-    // reorder the snapshot request relative to the rest of the run.
     await emit({
       type: "snapshot.request",
       runId,

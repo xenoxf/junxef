@@ -13,7 +13,6 @@ interface SearxngResponse {
 
 const searchEndpoint = (): string => process.env.SEARXNG_URL ?? "http://127.0.0.1:8888";
 
-/** Consulta el JSON API de un SearXNG propio (search.formats debe incluir `json`). */
 export const searxngSearch = async (
   query: string,
   options: { limit?: number; language?: string } = {},

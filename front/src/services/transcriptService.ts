@@ -6,7 +6,6 @@ export interface TranscriptEntry {
   text: string;
 }
 
-/** The last few spoken/written beats, in arrival order. */
 export function toTranscript(events: RealtimeEvent[], limit = 6): TranscriptEntry[] {
   return events
     .flatMap((event): TranscriptEntry[] => {

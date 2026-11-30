@@ -4,7 +4,6 @@ import type { WordData } from "../../types/narration";
 import styles from "../../styles/LessonCaption.module.css";
 
 interface LessonCaptionProps {
-  /** Live caption from the voice scheduler; used until the world has the segment. */
   caption: string;
   world: World | null;
   wordData: WordData | null;
@@ -15,8 +14,6 @@ export function LessonCaption({ caption, world, wordData, playhead }: LessonCapt
   const segments: NarrationSegment[] = world?.narration ?? [];
   const index = activeNarrationIndex(segments, playhead);
   const segment = index >= 0 ? segments[index] : null;
-  // The authoritative text is the narration segment, so subtitles also work
-  // when replaying (or reopening) a lesson without a live voice stream.
   const text = segment?.text ?? caption;
   if (!text) return null;
 

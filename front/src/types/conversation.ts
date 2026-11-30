@@ -1,4 +1,3 @@
-/** Lesson (conversation) domain types used across services and components. */
 
 export interface Conversation {
   id: string;

@@ -16,11 +16,9 @@ const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   ],
 };
 
-/** Bounds for hostile `parts` trees: a model (or an attacker) can nest them deeply. */
 export const MAX_ENTITY_DEPTH = 8;
 export const MAX_ENTITY_NODES = 200;
 
-/** Defense in depth: allowlist only. No script, no event handlers, no href, no foreignObject. */
 export function sanitizeSvgMarkup(markup: string): string {
   return sanitizeHtml(markup, {
     allowedTags: ALLOWED_TAGS,
@@ -55,11 +53,6 @@ function sanitizeGeometry(entity: Entity): Entity {
   return { ...entity };
 }
 
-/**
- * Sanitize an entity and every nested part before it reaches the renderer.
- * Anything beyond the depth/node budget is dropped (never kept unsanitized), so
- * a deeply nested or oversized tree cannot turn sanitization into a DoS.
- */
 export function sanitizeEntity(
   entity: Entity,
   depth = 0,

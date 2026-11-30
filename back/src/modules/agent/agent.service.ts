@@ -11,9 +11,7 @@ export type Conversation = ConversationRecord;
 
 @Injectable()
 export class AgentService {
-  /** Local controllers let cancel() interrupt an LLM call that is in flight. */
   private readonly controllers = new Map<string, AbortController>();
-  /** At most one active run per conversation, keyed by conversation id. */
   private readonly activeRuns = new Map<string, string>();
 
   constructor(
@@ -64,7 +62,6 @@ export class AgentService {
           return [];
         }
       })
-      // Mirror ConversationStore.list filters for the Redis/memory fallback.
       .filter((conversation) => options.includeArchived || conversation.archived !== true)
       .filter((conversation) =>
         !query ||
@@ -95,7 +92,6 @@ export class AgentService {
     return this.runtime.get(conversation.worldId);
   }
 
-  /** Fire-and-forget entry point used by the SSE endpoint. */
   async startRun(
     conversationId: string,
     goal: string,
@@ -111,8 +107,6 @@ export class AgentService {
     const runId = `run_${randomUUID().replaceAll("-", "").slice(0, 16)}`;
     const streamToken = randomBytes(24).toString("hex");
     const controller = new AbortController();
-    // Claim the slot synchronously: two requests arriving in the same tick
-    // must not both see the conversation as free.
     this.activeRuns.set(conversationId, runId);
     this.controllers.set(runId, controller);
     try {
@@ -128,7 +122,6 @@ export class AgentService {
     }
     void this.run(conversationId, goal, imageDataUrl, runId, controller.signal)
       .catch((cause) => {
-        // Runs are fire-and-forget: log the failure instead of swallowing it.
         console.error("[junxef] run fallido", runId, cause);
       })
       .finally(() => this.releaseRun(conversationId, runId));
@@ -252,11 +245,6 @@ export class AgentService {
     return raw ? (JSON.parse(raw) as RealtimeEvent[]) : [];
   }
 
-  /**
-   * Last cost/latency summary recorded by the runner for a conversation.
-   * Returns null when metrics are disabled or no run has finished yet.
-   * Ready to be exposed by a future GET /runs/:runId/metrics controller.
-   */
   metricsFor(conversationId: string): RunMetricsRecord | null {
     return this.metrics?.metricsFor(conversationId) ?? null;
   }
@@ -268,8 +256,6 @@ export class AgentService {
   async cancel(runId: string, userId: string): Promise<boolean> {
     const owner = await this.cache.get(`run-owner:${runId}`);
     if (owner !== userId) return false;
-    // Interrupt the in-flight fetch/generation now; the cache flag remains as
-    // a fallback for other processes and for the runner's step boundary.
     this.controllers.get(runId)?.abort();
     await this.cache.set(`run-cancel:${runId}`, "1", 3600);
     return true;

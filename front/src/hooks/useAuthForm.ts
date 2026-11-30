@@ -8,7 +8,6 @@ import { toErrorMessage } from "../services/handleErrorService";
 import { useAppStore } from "../store/useAppStore";
 import { notifyError } from "../lib/notify";
 
-/** State + submission flow of the auth dialog, kept out of the JSX. */
 export function useAuthForm(mode: AuthMode, onClose: () => void) {
   const closeAuth = useAppStore((state) => state.closeAuth);
   const setUser = useAppStore((state) => state.setUser);

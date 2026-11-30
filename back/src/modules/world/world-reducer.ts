@@ -47,7 +47,6 @@ function descendants(entities: Record<string, Entity>, rootId: string): string[]
   return [...found];
 }
 
-/** Reparenting an ancestor under its own child would create a cycle. */
 function wouldCreateCycle(entities: Record<string, Entity>, id: string, parentId: string): boolean {
   if (id === parentId) return true;
   return descendants(entities, id).includes(parentId);
@@ -235,7 +234,6 @@ function applyOp(world: World, op: WorldOp, index: number): void {
   }
 }
 
-/** Pure reducer: applies a validated delta and returns the next world revision. */
 export function reduceWorld(current: World, delta: WorldDelta): World {
   const next = structuredClone(current);
   delta.ops.forEach((op, index) => applyOp(next, op, index));

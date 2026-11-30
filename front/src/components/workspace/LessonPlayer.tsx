@@ -24,8 +24,6 @@ export function LessonPlayer({
   const max = Math.max(1, Math.round(duration));
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    // Native controls inside already handle their own keys; only shortcuts
-    // aimed at the player itself are handled here.
     if (event.target !== event.currentTarget) return;
     if (event.key === " " || event.key === "Enter") {
       event.preventDefault();

@@ -25,7 +25,6 @@ const createEntityDelta = (worldId: string, revision: number, id: string): World
   ],
 });
 
-/** Minimal durable store: enough to prove the cache is no longer the source of truth. */
 class FakeWorldStore implements WorldStorePort {
   readonly available = true;
   readonly worlds = new Map<string, WorldRecord>();
@@ -210,7 +209,6 @@ describe("world runtime", () => {
     expect((await service.ownerOf(world.id))).toBe("usr-1");
     expect((await service.events(world.id)).map((event) => event.revision)).toEqual([1, 2]);
 
-    // New appends still work after the hot cache is gone.
     await service.apply(createEntityDelta(world.id, 3, "c"));
     expect((await service.events(world.id)).map((event) => event.revision)).toEqual([1, 2, 3]);
   });

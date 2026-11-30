@@ -24,7 +24,6 @@ describe("shared DSL", () => {
   });
 
   it("keeps every canonical catalog example valid for component.create", () => {
-    // Examples are JS-like object literals; quoting bare keys makes them JSON.
     const exampleArgs = (example: string): Record<string, unknown> => {
       const start = example.indexOf("{");
       const end = example.lastIndexOf("}");

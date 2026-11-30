@@ -70,7 +70,6 @@ describe("MetricsService", () => {
     expect(metrics.metricsFor("conv-1")?.runId).toBe("run-2");
     expect(metrics.metricsFor("conv-2")?.estimatedCost).toBe(0);
     expect(metrics.metricsForRun("run-1")?.estimatedCost).toBe(3);
-    // Only counters/IDs: no free-form content field can appear in the snapshot.
     expect(Object.keys(snapshot).sort()).toEqual([
       "completionTokens", "costPerMillionTokens", "enabled", "estimatedCost", "failedRuns",
       "lastRunAt", "llmCalls", "p95DurationMs", "promptTokens", "runs", "toolCalls",
@@ -90,7 +89,6 @@ describe("MetricsService", () => {
       capped.recordRun(sampleRun({ runId: `cap-${duration}`, durationMs: duration }));
     }
     expect(capped.snapshot().window).toEqual({ retained: LATENCY_WINDOW_SIZE, limit: LATENCY_WINDOW_SIZE });
-    // Last 500 samples are 11..510; the 475th of them is 485.
     expect(capped.snapshot().p95DurationMs).toBe(485);
   });
 
@@ -163,8 +161,6 @@ describe("observabilidad del runner", () => {
     expect(JSON.stringify(metrics.snapshot())).not.toContain(secret);
     expect(JSON.stringify(summary)).not.toContain(secret);
     expect(JSON.stringify(metrics.metricsForRun(result.runId))).not.toContain(secret);
-    // The RealtimeEvent contract is untouched: content stays in normal events,
-    // and no metrics event is appended to the SSE stream.
     expect(result.events.some((event) => event.type === "text" && event.delta.includes(secret))).toBe(true);
     expect(result.events.some((event) => String(event.type).includes("metrics"))).toBe(false);
     expect((await stream.read("conv-secret")).some((entry) => String(entry.event.type).includes("metrics"))).toBe(false);

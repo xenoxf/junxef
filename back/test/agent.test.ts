@@ -314,7 +314,6 @@ describe("world operations", () => {
       override async execute(input: ToolCall, ctx: ToolContext): Promise<ToolResult> {
         if (input.name !== "world.branch") return super.execute(input, ctx);
         const branch = await ctx.runtime.branch(ctx.worldId, String(input.args["name"]));
-        // Mimic a tool that branches and also queues an op in the same call.
         ctx.ops.push({ op: "scene.background", background: "#123456" });
         return {
           callId: input.callId,
@@ -547,7 +546,7 @@ describe("context compaction and phase budget", () => {
     const narratingIndex = result.events.findIndex(
       (event) => event.type === "step" && event.mode === "narrating",
     );
-    expect(building).toHaveLength(10); // PHASE_BUDGET.building
+    expect(building).toHaveLength(10);
     expect(narratingIndex).toBeGreaterThan(result.events.indexOf(building.at(-1)!));
     expect(result.events.at(-1)?.type).toBe("done");
   });

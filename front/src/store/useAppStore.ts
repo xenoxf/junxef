@@ -14,8 +14,6 @@ interface AppState {
   conversations: Conversation[];
   conversationId: string | null;
   runId: string | null;
-  /** Last SSE id seen for this conversation. Event ids are global, so this
-   * must be discarded together with any conversation change. */
   eventCursor: string | undefined;
   world: World | null;
   status: RunStatus;
@@ -65,10 +63,6 @@ export const useAppStore = create<AppState>((set) => ({
   openAuth: (authModal) => set({ authModal }),
   closeAuth: () => set({ authModal: null }),
   setConversations: (conversations) => set({ conversations }),
-  // Event ids are global to the whole server. Keeping the cursor of a previous
-  // lesson would filter out every event of the newly opened conversation and
-  // leave the UI stuck in "Creando escena…". Everything tied to a run is
-  // cleared here so this is safe no matter which caller switches lessons.
   setConversation: (conversationId) => set({
     conversationId,
     eventCursor: undefined,
@@ -82,7 +76,6 @@ export const useAppStore = create<AppState>((set) => ({
   setEventCursor: (eventCursor) => set({ eventCursor }),
   setRun: (runId) => set({ runId, status: "running", events: [], caption: "", error: null }),
   setWorld: (world) => set({ world }),
-  // A terminal status means there is no run to retry/join any more.
   setStatus: (status) => set((state) => ({
     status,
     runId: status === "done" || status === "error" ? null : state.runId,
@@ -90,10 +83,6 @@ export const useAppStore = create<AppState>((set) => ({
   pushEvent: (event) => set((state) => ({ events: [...state.events, event].slice(-200) })),
   setCaption: (caption) => set({ caption }),
   setRate: (rate) => set({ rate }),
-  // A failed run never emits `done`, so the status has to leave `running`
-  // here or the composer stays disabled and the header reads "Creando escena…".
-  // Clearing the message must restore a coherent status as well, otherwise the
-  // header keeps reading "Error" after a successful retry.
   setError: (error) => set((state) => {
     if (error) return { error, status: "error" as const, runId: null };
     if (!state.error) return { error: null };
@@ -119,9 +108,6 @@ export const useAppStore = create<AppState>((set) => ({
   })),
 }));
 
-/** True while a run is starting/running or still registered after a send.
- * Used to prevent a retry from launching a second concurrent run. Terminal
- * statuses clear `runId`, so a completed/failed lesson is not blocked. */
 export function hasActiveRun(status: RunStatus, runId: string | null): boolean {
   return status === "starting" || status === "running" || runId !== null;
 }

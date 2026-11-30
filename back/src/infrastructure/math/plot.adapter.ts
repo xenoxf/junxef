@@ -33,7 +33,6 @@ export interface PlotResult {
 const SAFE_TOKENS = /^[0-9A-Za-z\s+\-*/^(),.%_]+$/;
 const ALLOWED_NAMES = ["PI", "E", "e", "sin", "cos", "tan", "asin", "acos", "atan", "sqrt", "abs", "log", "exp", "floor", "ceil", "round", "min", "max", "pow"];
 
-/** Sin eval: se valida el alfabeto y luego se compila con mathjs. */
 export const assertSafeExpression = (expression: string): void => {
   if (!expression.trim() || expression.length > 300) throw new Error("Expresión vacía o demasiado larga");
   if (!SAFE_TOKENS.test(expression)) throw new Error("Expresión contiene caracteres no permitidos");
@@ -53,7 +52,6 @@ const niceTicks = (min: number, max: number, count = 5): number[] => {
   return Array.from({ length: count + 1 }, (_, index) => round(min + step * index));
 };
 
-/** Muestrea una función y genera un path SVG con ejes y ticks. */
 export const plotFunction = (request: PlotRequest): PlotResult => {
   assertSafeExpression(request.expression);
   const [minX, maxX] = request.domain;

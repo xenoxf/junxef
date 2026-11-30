@@ -11,11 +11,9 @@ import { log, logDev, logError } from "../logService";
 import { isPiperWebEnabled, synthesizeWithPiperWeb } from "./piperWeb";
 
 const FALLBACK_DELAY_MS = 900;
-/** Safety net when the provider starts a stream but never sends `audio.end`. */
 const TTS_WATCHDOG_MS = 8000;
 const DRIFT_CHECK_MS = 1200;
 const DRIFT_TOLERANCE_MS = 90;
-/** A playhead delta above this is a seek/repeat, not a normal clock tick. */
 const SEEK_JUMP_MS = 250;
 
 export type AudioFormat = "mp3" | "pcm_s16le" | "opus";
@@ -43,11 +41,6 @@ export function timingsFromBoundaries(
   });
 }
 
-/**
- * @param onEnd / onError are registered *before* speak(): some browsers fire
- * `onend` synchronously for empty utterances and an handler attached afterwards
- * would be lost.
- */
 export function speakWithBrowser(
   text: string,
   rate = 1,
@@ -62,8 +55,6 @@ export function speakWithBrowser(
   }
   log("voz", `hablando con Web Speech (${text.length} caracteres, ${rate}×, ${language})`);
   window.speechSynthesis.cancel();
-  // No truncation: word timings are computed over the whole segment, so the
-  // spoken text and its karaoke intervals must describe the same string.
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = language;
   utterance.rate = rate;
@@ -87,7 +78,6 @@ export function audioMimeType(format: AudioFormat): string {
   return "audio/wav";
 }
 
-/** Piper streams raw s16le samples; browsers need a RIFF/WAVE wrapper. */
 export function wrapPcmInWav(pcm: Uint8Array, sampleRate: number, channels: number): Uint8Array {
   const rate = Number.isFinite(sampleRate) && sampleRate > 0 ? Math.round(sampleRate) : 22050;
   const count = Number.isFinite(channels) && channels > 0 ? Math.round(channels) : 1;
@@ -101,7 +91,7 @@ export function wrapPcmInWav(pcm: Uint8Array, sampleRate: number, channels: numb
   ascii(8, "WAVE");
   ascii(12, "fmt ");
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
+  view.setUint16(20, 1, true);
   view.setUint16(22, count, true);
   view.setUint32(24, rate, true);
   view.setUint32(28, rate * count * 2, true);
@@ -138,9 +128,7 @@ interface SegmentState {
   sampleRate: number;
   channels: number;
   wordTimings: WordTiming[] | null;
-  /** Clock time at which the current voice began (karaoke anchor). */
   voiceStartMs: number | null;
-  /** Offset into the segment when that voice began. */
   voiceOffsetMs: number;
 }
 
@@ -162,8 +150,6 @@ const createState = (segment: Pick<NarrationSegment, "id" | "text" | "t"> & {
   rate: segment.rate ?? 1,
   chunks: [],
   streaming: false,
-  // An already-synthesized segment from a saved world has no streamed chunks:
-  // go straight to the local voice instead of waiting for a fallback timer.
   finished: segment.status === "done",
   failed: segment.status === "failed",
   url: null,
@@ -177,18 +163,6 @@ const createState = (segment: Pick<NarrationSegment, "id" | "text" | "t"> & {
   voiceOffsetMs: 0,
 });
 
-/**
- * Narration playback on the lesson clock.
- *
- * The stage clock is the only authority for time: every `sync`/`onTick` call
- * hands this scheduler the current playhead and play state. There is no local
- * clock here -- only playback-rate drift correction on the *voice*, which
- * never writes back into the lesson clock.
- *
- * The backend can synthesize a segment long before it is due, so audio is
- * buffered per segment and started when the playhead reaches `segment.t`.
- * Web Speech (or local Piper WASM) is the fallback when no audio chunks exist.
- */
 export class AudioScheduler {
   private readonly socket = new NarrationSocket();
   private readonly segments = new Map<string, SegmentState>();
@@ -203,7 +177,6 @@ export class AudioScheduler {
   private playing = false;
   private rateValue = 1;
   private lastCaption: string | null = null;
-  /** A seek performed while paused: restart (not resume) the voice on play. */
   private staleVoice = false;
 
   constructor(
@@ -231,7 +204,6 @@ export class AudioScheduler {
     this.socket.disconnect();
   }
 
-  /** Merge the authoritative narration list without dropping buffered audio. */
   setWorld(world: World): void {
     const seen = new Set<string>();
     for (const segment of world.narration) {
@@ -271,11 +243,6 @@ export class AudioScheduler {
     if (segment.wordTimings?.length) existing.wordTimings = segment.wordTimings;
   }
 
-  /**
-   * Restore narration after the renderer (and therefore the stage clock) was
-   * replaced. The scheduler remains a slave of the clock: it only restarts the
-   * current segment at the supplied playhead, it does not start its own timer.
-   */
   restorePlayback(timeMs: number, rate: number, playing: boolean): void {
     this.rateValue = Number.isFinite(rate) && rate > 0 ? rate : this.rateValue;
     log("audio", `restaurando narración en ${Math.round(timeMs)} ms (${this.rateValue}×, ${playing})`);
@@ -284,7 +251,6 @@ export class AudioScheduler {
     this.applySync(timeMs, playing, true);
   }
 
-  /** Called on every playhead tick (and on seek/pause). */
   sync(timeMs: number, playing: boolean): void {
     this.applySync(timeMs, playing, false);
   }
@@ -316,8 +282,6 @@ export class AudioScheduler {
       return;
     }
     if (jumped || this.staleVoice) {
-      // repeatFromHere / seek inside the segment / renderer swap: never resume
-      // stale audio or leave Web Speech silent at a large offset.
       this.staleVoice = false;
       this.restartSegment(active, Math.max(0, timeMs - active.t));
       this.setCaption(active.text);
@@ -332,7 +296,6 @@ export class AudioScheduler {
     this.rateValue = next;
     const segment = this.currentId ? this.segments.get(this.currentId) : undefined;
     if (this.currentAudio) this.currentAudio.playbackRate = next;
-    // Web Speech honours rate changes on a live utterance in most engines.
     if (segment?.utterance) segment.utterance.rate = next * segment.rate;
     this.correctDrift(segment);
   }
@@ -348,11 +311,6 @@ export class AudioScheduler {
     return found;
   }
 
-  /**
-   * Start the voice at the beginning of the segment, while the lesson clock
-   * keeps its current playhead. Karaoke is anchored at the clock time where the
-   * voice actually starts, so `offsetMs` words already spoken are clipped.
-   */
   private restartSegment(segment: SegmentState, offsetMs: number): void {
     this.stopVoice();
     this.startSegment(segment, offsetMs);
@@ -370,8 +328,6 @@ export class AudioScheduler {
       this.useSpeech(segment);
       return;
     }
-    // Audio is still streaming in. Do not cancel this fallback when
-    // `audio.start` arrives: a provider may start and never finish.
     this.fallbackTimer = window.setTimeout(() => {
       this.fallbackTimer = null;
       if (this.currentId === segment.id && this.playing && !segment.url && segment.voice === null) {
@@ -398,8 +354,6 @@ export class AudioScheduler {
     if (!segment.url) return;
     const audio = new Audio(segment.url);
     audio.playbackRate = this.rateValue;
-    // Restart from the segment start: the clock is already at `voiceStartMs`,
-    // so seeking the element to the old position would replay spoken text.
     audio.currentTime = 0;
     this.currentAudio = audio;
     segment.voice = "audio";
@@ -453,7 +407,6 @@ export class AudioScheduler {
     this.startDriftTimer(segment);
   }
 
-  /** Offline/private TTS in the browser; falls back to Web Speech on failure. */
   private async usePiperWeb(segment: SegmentState): Promise<void> {
     try {
       const blob = await synthesizeWithPiperWeb(segment.text, segment.language);
@@ -493,7 +446,6 @@ export class AudioScheduler {
     }
   }
 
-  /** Nudge the voice back in line with the clock; the clock itself is untouched. */
   private correctDrift(segment: SegmentState | undefined): void {
     if (!segment || !this.playing || this.currentId !== segment.id || segment.voiceStartMs === null) return;
     const expectedMs = Math.max(0, this.timeMs - segment.voiceStartMs);
@@ -526,7 +478,6 @@ export class AudioScheduler {
     }
   }
 
-  /** Cancel the voice but keep the active segment/caption. */
   private stopVoice(): void {
     this.clearTimers();
     if (this.currentAudio) {
@@ -549,7 +500,6 @@ export class AudioScheduler {
     this.currentId = null;
   }
 
-  /** Clear fallback/watchdog/drift timers without touching the voice. */
   private clearTimers(): void {
     if (typeof window === "undefined") {
       this.fallbackTimer = null;
@@ -591,8 +541,6 @@ export class AudioScheduler {
           this.blobUrls.delete(segment.url);
           segment.url = null;
         }
-        // Keep the fallback and the watchdog armed: "start" does not mean
-        // "end" will ever arrive.
         break;
       }
       case "audio.chunk": {

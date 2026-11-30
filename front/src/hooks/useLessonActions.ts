@@ -21,7 +21,6 @@ interface LessonActionsOptions {
   onCloseSidebarOnMobile: () => void;
 }
 
-/** Session and lesson CRUD actions, plus conversation/world navigation. */
 export function useLessonActions({
   stage,
   bridge,
@@ -48,7 +47,6 @@ export function useLessonActions({
     }
     const conversation = await conversationService.create();
     log("conversación", `creada ${conversation.id}`);
-    // Read current state again: boot may have finished during the request.
     const current = useAppStore.getState().conversations;
     useAppStore.getState().setConversations(
       current.some((item) => item.id === conversation.id) ? current : [conversation, ...current],
@@ -62,8 +60,6 @@ export function useLessonActions({
     const loaded = await getWorld(conversationId);
     if (seq !== worldFetchSeq.current) return;
     const state = useAppStore.getState();
-    // The world belongs to a conversation: a response for a lesson that was
-    // closed while the request was in flight must never be applied.
     if (state.conversationId !== conversationId) {
       log("stage", `world de ${conversationId} descartado: conversación ya cerrada`);
       return;
@@ -79,14 +75,10 @@ export function useLessonActions({
   const openConversation = async (id: string): Promise<void> => {
     bridge.current.teardownRun();
     const seq = ++openSeq.current;
-    // Pending interaction deltas belong to the lesson we are leaving.
     clearDeltas();
-    // Invalidate worlds requested by the lesson we are leaving.
     worldFetchSeq.current += 1;
     log("conversación", `abriendo ${id}`);
     onSwitchingLesson(true);
-    // setConversation clears the SSE cursor and all run state: event ids are
-    // global, so a stale cursor would swallow every event of this lesson.
     useAppStore.getState().setConversation(id);
     clearWordData();
     stage.setTransport(0, 0, false);

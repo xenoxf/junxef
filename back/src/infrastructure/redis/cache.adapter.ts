@@ -1,7 +1,6 @@
 import Redis from "ioredis";
 import type { CachePort } from "../../domain/ports";
 
-/** GET + SET in one Redis round trip: no other pod can interleave a write. */
 const COMPARE_AND_SET = `
 local current = redis.call('GET', KEYS[1])
 local matches = (current == false and ARGV[4] == '1') or (current ~= false and current == ARGV[1])
@@ -95,8 +94,6 @@ export class InMemoryCache implements CachePort {
     value: string,
     ttlSeconds = 0,
   ): Promise<boolean> {
-    // No await between read and write: JS's single-threaded scheduler makes the
-    // check-and-set atomic with respect to every other task in this process.
     if (this.liveValue(key) !== expected) return false;
     await this.set(key, value, ttlSeconds);
     return true;

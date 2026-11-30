@@ -83,7 +83,6 @@ describe("SVG sandbox", () => {
     } else {
       throw new Error("grandchild image geometry was lost");
     }
-    // The caller's entity is untouched: sanitization never mutates its input.
     expect(JSON.stringify(entity)).toContain("onload");
   });
 

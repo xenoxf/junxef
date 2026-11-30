@@ -8,7 +8,6 @@ import { alignWords } from "./word-aligner.js";
 
 const CHUNK_BYTES = 16_384;
 
-/** Timings estimados: Piper no expone alineación palabra por palabra. */
 export const estimateWordTimings = (text: string, durationMs: number): WordTiming[] => {
   const words = text
     .split(/\s+/)

@@ -69,7 +69,6 @@ export class NarrationService {
     }
   }
 
-  /** Serialize narration completions that race on the same world revision. */
   private async applyStatus(
     worldId: string,
     segment: NarrationSegment,

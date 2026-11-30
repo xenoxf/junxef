@@ -4,21 +4,12 @@ import { LlmAbortedError, type LlmMessage, type LlmPort, type LlmRequest, type L
 
 type ToolCall = NonNullable<LlmResponse["toolCalls"]>[number];
 
-/**
- * Deterministic local agent used when no API key is configured.
- *
- * It mirrors the real protocol: it reads the current phase from the system
- * context, performs that phase's work and closes it with `step.done`. The
- * runner owns the state machine; the model only decides the transition.
- */
 @Injectable()
 export class MockLlmAdapter implements LlmPort {
   readonly kind = "mock" as const;
 
   async act(request: LlmRequest, signal?: AbortSignal): Promise<LlmResponse> {
     if (signal?.aborted) throw new LlmAbortedError();
-    // Yield once so a cancel arriving while the call is in flight is observed
-    // before any deterministic work is returned.
     await Promise.resolve();
     if (signal?.aborted) throw new LlmAbortedError();
 

@@ -26,11 +26,6 @@ interface WorldEventRow {
   created_at: string | Date;
 }
 
-/**
- * Durable counterpart to the Redis-backed world cache. The UNIQUE constraint
- * on (world_id, revision) makes event appends safe across pods; Redis stays a
- * hot cache and can expire without losing the lesson history.
- */
 @Injectable()
 export class PostgresWorldStore implements WorldStorePort, OnModuleInit {
   private ready = false;

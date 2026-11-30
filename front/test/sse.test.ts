@@ -176,7 +176,6 @@ describe("NarrationSocket", () => {
     const socket = new NarrationSocket();
     socket.connect("token-1", vi.fn(), onError);
 
-    // Conexión inicial + 3 reintentos (300, 600 y 1200 ms).
     for (const wait of [300, 600, 1200]) {
       FakeWebSocket.latest().drop();
       vi.advanceTimersByTime(wait);
@@ -199,7 +198,6 @@ describe("NarrationSocket", () => {
     ws.onopen?.();
     ws.emit({ event: "subscribed", data: { runId: "run-1" } });
 
-    // El token sigue vigente hasta expirar: reconecta con presupuesto fresco.
     for (const wait of [300, 600, 1200]) {
       FakeWebSocket.latest().drop();
       vi.advanceTimersByTime(wait);

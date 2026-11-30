@@ -20,11 +20,6 @@ function uniqueId(base: string, used: Set<string>): string {
   return candidate;
 }
 
-/**
- * Models make mistakes: duplicate ids, stale references, runaway coordinates.
- * Repair them before they reach the authoritative world. Inspired by
- * tldraw's AgentHelpers sanitization pattern.
- */
 export function sanitizeDelta(world: World, input: WorldDelta): SanitizedDelta {
   const warnings: string[] = [];
   const delta = structuredClone(input);

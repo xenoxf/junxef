@@ -13,7 +13,6 @@ export interface StageCallbacks {
   onMove: (id: string, x: number, y: number) => void;
   onCamera: (x: number, y: number, zoom: number) => void;
   onExplain: (id: string) => void;
-  /** Called on every stage tick: keeps the narration scheduler in sync. */
   onTick: (timeMs: number, playing: boolean) => void;
   onWorldRendered: (world: World) => void;
   onRestorePlayback: (timeMs: number, rate: number, playing: boolean) => void;
@@ -36,7 +35,6 @@ export interface StageController {
   setTransport: (playhead: number, duration: number, playing: boolean) => void;
 }
 
-/** Owns the SVG/Pixi stage, its clock and the transport UI state. */
 export function useStage(
   stageHost: RefObject<HTMLDivElement | null>,
   callbacks: StageCallbacks,
@@ -60,8 +58,6 @@ export function useStage(
       if (stageKind.current === kind && stage.current) return;
       tickUnsub.current?.();
       tickUnsub.current = null;
-      // Preserve the transport across a renderer swap: without this the new
-      // stage starts at 0 while the UI still reports "playing".
       const savedTime = stage.current?.time() ?? 0;
       const savedPlaying = stage.current?.isPlaying() ?? false;
       const savedRate = useAppStore.getState().rate;
@@ -100,8 +96,6 @@ export function useStage(
         callbacksRef.current.onWorldRendered(current);
         setDuration(created.duration());
       }
-      // Restore clock and voice together so narration never drifts from the
-      // scene when svg <-> pixi is swapped mid-lesson.
       created.setRate(savedRate);
       created.seek(savedTime);
       if (savedPlaying) created.play();

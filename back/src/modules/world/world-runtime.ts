@@ -98,7 +98,6 @@ export class WorldRuntime {
     @Optional() @Inject(WORLD_STORE_PORT) private readonly store?: WorldStorePort,
   ) {}
 
-  /** Serialize mutations of the same world so revision checks are atomic. */
   private async withLock<T>(worldId: string, task: () => Promise<T>): Promise<T> {
     const prior = this.locks.get(worldId) ?? Promise.resolve();
     const run = prior.then(task, task);
@@ -132,7 +131,6 @@ export class WorldRuntime {
           return fromDb;
         }
       } catch {
-        // Cache fallback keeps the dev/memory path and transient DB outages safe.
       }
     }
     return parseWorld(await this.cache.get(worldKey(worldId)));
@@ -170,8 +168,6 @@ export class WorldRuntime {
       source: clean.source,
       createdAt: new Date().toISOString(),
     };
-    // The event log is the source of truth: never advance the world before the
-    // event is durably appended.
     await this.appendEvent(event);
     await this.persist(next);
     return { world: next, warnings };
@@ -186,7 +182,6 @@ export class WorldRuntime {
           return owner;
         }
       } catch {
-        // fall through to cache
       }
     }
     return this.cache.get(ownerKey(worldId));
@@ -230,20 +225,14 @@ export class WorldRuntime {
       .filter((event) => event.revision <= revision)
       .sort((a, b) => a.revision - b.revision);
 
-    // Rebuild from the empty world so timeline, narration and camera cues come
-    // exclusively from the surviving events. Copying the current camera here
-    // would leak future state into the rewound lesson.
     const replayed = kept.reduce(
       (world, event) => reduceWorld(world, event.delta),
       this.emptyWorld(worldId, current.title),
     );
     const actualRevision = kept.at(-1)?.revision ?? 0;
     replayed.revision = actualRevision;
-    // reduceWorld recomputes timeline.durationMs from the surviving animation,
-    // narration and camera cues, so the three stay in sync with the replay.
     await this.persist(replayed);
     await this.replaceEvents(worldId, kept, actualRevision);
-    // A screenshot taken at a discarded revision must not describe the rewound world.
     await this.cache.del(`snapshot:${worldId}`);
     return replayed;
   }
@@ -318,17 +307,11 @@ export class WorldRuntime {
     }
   }
 
-  /**
-   * Append through CAS: two pods can both read the same log, but only one of
-   * them wins each compare-and-set; the loser retries with the newer value.
-   */
   private async appendEvent(event: WorldEvent): Promise<void> {
     const key = eventsKey(event.worldId);
     let base: WorldEvent[] | null = null;
 
     if (this.store?.available) {
-      // UNIQUE(world_id, revision) is the cross-pod guard even if both pods
-      // read the same cache value.
       const inserted = await this.store.appendEvent(encodeEvent(event));
       if (!inserted) {
         throw new ConflictException(
@@ -339,8 +322,6 @@ export class WorldRuntime {
 
     for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
       const expected = await this.cache.get(key);
-      // On a retry another pod may have appended a newer revision: rebuild the
-      // base from the durable log instead of clobbering its cache entry.
       if (this.store?.available) {
         base = (await this.storeLog(event.worldId)).filter(
           (entry) => entry.revision !== event.revision,
@@ -394,7 +375,6 @@ export class WorldRuntime {
     return rows.map(decodeRecord).filter((event): event is WorldEvent => event !== null);
   }
 
-  /** Postgres is authoritative when active; Redis remains the fallback. */
   private async readEvents(worldId: string): Promise<WorldEvent[]> {
     const cached = parseEvents(await this.cache.get(eventsKey(worldId)));
     if (this.store?.available) {
@@ -411,7 +391,6 @@ export class WorldRuntime {
           return fromDb;
         }
       } catch {
-        // fall back to the cached log
       }
     }
     return cached;

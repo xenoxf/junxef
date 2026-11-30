@@ -21,7 +21,6 @@ interface LessonRunOptions {
   onClearDraft: () => void;
 }
 
-/** Owns run submission, SSE events, narration audio and interaction deltas. */
 export function useLessonRun({ stage, bridge, getLessonQuery, getDraft, onClearDraft }: LessonRunOptions) {
   const [busy, setBusy] = useState(false);
   const [wordData, setWordData] = useState<WordData | null>(null);
@@ -128,7 +127,6 @@ export function useLessonRun({ stage, bridge, getLessonQuery, getDraft, onClearD
     if (event.type === "error") {
       logError("run", `error del agente · ${event.code}`, event.message);
       current.setError(event.message);
-      // Terminal event: release the stream and the narration socket.
       teardownRun();
       notifyError("No se pudo generar la lección", {
         description: event.message,
@@ -143,8 +141,6 @@ export function useLessonRun({ stage, bridge, getLessonQuery, getDraft, onClearD
       void bridge.current.fetchWorld(conversationId)
         .catch((cause) => logError("run", "falló la carga final del world", cause))
         .finally(() => {
-          // A newer lesson or run may have been opened while the final world
-          // was loading: never tear down *that* run's resources.
           if (activeRunId.current !== runId || useAppStore.getState().conversationId !== conversationId) return;
           teardownRun();
           const state = useAppStore.getState();
@@ -164,8 +160,6 @@ export function useLessonRun({ stage, bridge, getLessonQuery, getDraft, onClearD
 
   const launch = async (text: string) => {
     const trimmed = text.trim();
-    // `busy`/`running` from the render closure are stale inside the toast's
-    // retry callback, so check the authoritative state and refs instead.
     if (!trimmed || runIsActive()) return;
     log("composer", `enviando mensaje (${trimmed.length} caracteres)`);
     logDev("composer", "contenido del mensaje", trimmed);
@@ -224,8 +218,6 @@ export function useLessonRun({ stage, bridge, getLessonQuery, getDraft, onClearD
   };
 
   const retryRun = () => {
-    // A toast action keeps the closure from the failed run, where `busy` and
-    // `running` were both false. Re-check live state before resending.
     if (runIsActive()) {
       log("ui", "reintento ignorado: ya hay un run activo");
       return;

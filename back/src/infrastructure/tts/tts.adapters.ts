@@ -1,10 +1,5 @@
 import type { TtsChunk, TtsPort, TtsRequest, TtsResult } from "../../domain/tts-port";
 
-/**
- * OpenRouter is the only external API in this product.
- * Narration is synthesized locally in the browser (Web Speech / Kokoro),
- * so the backend only emits the text and timing envelope.
- */
 export class LocalOnlyTts implements TtsPort {
   readonly provider = "browser-local";
 

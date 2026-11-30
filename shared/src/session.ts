@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-/** Ephemeral guest session: the app is usable before signing in. */
 export const GuestSessionSchema = z
   .object({
     id: z.string().min(32),
@@ -13,7 +12,6 @@ export type GuestSession = z.infer<typeof GuestSessionSchema>;
 export const GUEST_COOKIE = "junxef_guest";
 export const GUEST_TTL_SECONDS = 7 * 24 * 60 * 60;
 
-/** Server-side session bound to an authenticated user. */
 export const UserSessionSchema = z
   .object({
     id: z.string().min(32),

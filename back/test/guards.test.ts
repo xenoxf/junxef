@@ -11,7 +11,6 @@ import { IS_PUBLIC_KEY } from "../src/modules/auth/public.decorator";
 import { RateLimitGuard } from "../src/modules/security/rate-limit.guard";
 import type { CachePort } from "../src/domain/ports";
 
-/** Minimal ExecutionContext: only the HTTP request and the reflected metadata are read. */
 const handler = () => undefined;
 const controller = class TestController {};
 const httpContext = (request: unknown): ExecutionContext =>
@@ -60,8 +59,6 @@ function memoryCache(): CachePort & { store: Map<string, string> } {
     set: vi.fn(async (key: string, value: string, ttl?: number) => {
       write(key, value, ttl);
     }),
-    // Sin await entre lectura y escritura: es atómico en el event loop (igual
-    // que InMemoryCache.compareAndSet).
     compareAndSet: vi.fn(
       async (key: string, expected: string | null, value: string, ttl?: number) => {
         if (live(key) !== expected) return false;
@@ -141,8 +138,6 @@ describe("AuthGuard", () => {
     findUserById: vi.fn(),
     validateGuest: vi.fn(),
   };
-  // Neither AuthService nor ConfigService is exercised here: the guard only consumes
-  // three methods of the service, so they are mocked directly.
   const config = { get: vi.fn() } as unknown as ConfigService;
   void config;
   const guard = new AuthGuard(reflect as unknown as Reflector, auth as unknown as AuthService);
@@ -242,7 +237,6 @@ describe("RateLimitGuard", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(fixedNow);
-    // El backend se publica directamente: no se confía en XFF por defecto.
     vi.stubEnv("TRUST_PROXY", "0");
     cache = memoryCache();
     guard = new RateLimitGuard(cache);
@@ -339,7 +333,6 @@ describe("RateLimitGuard", () => {
     const window = Math.floor(fixedNow.getTime() / (15 * 60_000));
     expect(cache.set).toHaveBeenCalledWith(`ratelimit:auth:198.51.100.7:${window}`, "10", 1800);
     expect(cache.store.size).toBe(1);
-    // Un último hop distinto sí tiene su propio bucket.
     expect(await guard.canActivate(ctx(request("198.51.100.8")))).toBe(true);
   });
 
@@ -355,7 +348,6 @@ describe("RateLimitGuard", () => {
     const window = Math.floor(fixedNow.getTime() / 60_000);
     expect(cache.get).toHaveBeenCalledWith(`ratelimit:api:user:usr-1:${window}`);
     expect(cache.set).toHaveBeenCalledWith(`ratelimit:api:user:usr-1:${window}`, "121", 120);
-    // Otro usuario con la misma IP conserva su propio bucket.
     expect(await guard.canActivate(ctx(request("198.51.100.99", "usr-2")))).toBe(true);
   });
 

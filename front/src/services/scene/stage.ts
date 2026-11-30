@@ -9,16 +9,10 @@ export interface StageInteraction {
 
 export interface Stage {
   readonly kind: "svg" | "pixi";
-  /**
-   * True when the requested renderer could not start and the stage silently
-   * fell back to SVG. Callers can surface a non-blocking badge; no error text
-   * is ever written into the scene container.
-   */
   readonly degraded?: boolean;
   mount(container: HTMLElement): void;
   render(world: World): void;
   clear(): void;
-  /** Playback clock shared by animations, camera and narration. */
   play(): void;
   pause(): void;
   seek(timeMs: number): void;
@@ -27,7 +21,6 @@ export interface Stage {
   isPlaying(): boolean;
   onTick(listener: (timeMs: number) => void): () => void;
   setRate(rate: number): void;
-  /** User interaction with scene objects (both SVG and Pixi stages). */
   setInteraction?(handlers: StageInteraction): void;
   clearSelection?(): void;
   capture(): Promise<string>;

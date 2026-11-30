@@ -58,12 +58,6 @@ export type EntityPhysics = z.infer<typeof EntityPhysicsSchema>;
 export const AnimatedPropertySchema = z.enum(["x", "y", "rotation", "scaleX", "scaleY", "opacity"]);
 export type AnimatedProperty = z.infer<typeof AnimatedPropertySchema>;
 
-/**
- * An animation is a cue on the lesson clock. `startMs` lets the agent align a
- * movement with the exact narration beat instead of firing it when the tool is
- * called (which used to make every scene animate while it was still being
- * assembled).
- */
 export const AnimationSchema = z
   .object({
     part: z.string().optional(),

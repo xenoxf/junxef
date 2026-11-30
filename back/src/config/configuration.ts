@@ -11,7 +11,6 @@ export interface AppConfig {
     buildingModel: string;
     reviewModel: string;
     fallbackModels: string[];
-    /** Política de reintentos: modelos × intentos por modelo (3 × 3 por defecto). */
     maxModels: number;
     maxAttempts: number;
   };
@@ -23,7 +22,6 @@ export interface AppConfig {
   };
   corsOrigin: string;
   webResearch: {
-    /** SearXNG es self-hosted; Jina Reader queda off salvo activación explícita. */
     jinaReader: "on" | "off";
     searxngUrl: string;
   };
@@ -47,8 +45,6 @@ export default (): AppConfig => ({
   apiPrefix: process.env.API_PREFIX ?? "/api/v1",
   databaseUrl: process.env.DATABASE_URL ?? null,
   redisUrl: process.env.REDIS_URL ?? null,
-  // Anonymous/guest sessions live 7 days; authenticated user sessions use
-  // auth.sessionTtlSeconds (30 days) and are refreshed on validation.
   sessionTtlSeconds: Number(process.env.ANON_SESSION_TTL_SECONDS ?? 7 * 24 * 60 * 60),
   openRouter: {
     apiKey: process.env.OPENROUTER_API_KEY ?? null,
@@ -56,7 +52,6 @@ export default (): AppConfig => ({
     planningModel: process.env.PLANNING_MODEL ?? "openrouter/free",
     buildingModel: process.env.BUILDING_MODEL ?? "openrouter/free",
     reviewModel: process.env.REVIEW_MODEL ?? "openrouter/free",
-    // One primary model plus two fallbacks = MAX_MODELS (3) in the adapter.
     fallbackModels: (process.env.FALLBACK_MODELS ??
       "nvidia/nemotron-3.5-super-vl:free,recursive/flint-v1.0:free")
       .split(",")
@@ -72,14 +67,12 @@ export default (): AppConfig => ({
     cartesiaVoiceId: process.env.CARTESIA_VOICE_ID ?? "694f9389-aac1-45b6-b726-9d9369183238",
   },
   corsOrigin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
-  // Una sola API externa (OpenRouter): el lector Jina está desactivado por defecto.
   webResearch: {
     jinaReader: process.env.JINA_READER === "on" ? "on" : "off",
     searxngUrl: process.env.SEARXNG_URL ?? "http://127.0.0.1:8888",
   },
   metrics: {
     enabled: process.env.METRICS_ENABLED !== "false",
-    // Credits per 1M tokens; 0 (default) for free models.
     costPerMillionTokens: Number(process.env.COST_PER_MILLION_TOKENS ?? 0),
   },
   auth: {

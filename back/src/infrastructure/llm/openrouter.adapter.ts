@@ -29,7 +29,6 @@ const DEFAULT_MAX_MODELS = 3;
 const DEFAULT_MAX_ATTEMPTS = 3;
 const MAX_RETRY_DELAY_MS = 5_000;
 
-/** Only the Free Models Router or an explicit `:free` model may be used. */
 export const isFreeModel = (id: string): boolean =>
   id === "openrouter/free" || id.endsWith(":free");
 
@@ -39,7 +38,6 @@ const throwIfAborted = (signal?: AbortSignal): void => {
   if (signal?.aborted) throw new LlmAbortedError();
 };
 
-/** Backoff that also wakes up immediately when the run is cancelled. */
 const sleep = (ms: number, signal?: AbortSignal): Promise<void> => {
   throwIfAborted(signal);
   return new Promise((resolve, reject) => {
@@ -55,11 +53,9 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> => {
   });
 };
 
-/** True for transient errors where retrying the model can yield a response. */
 const isRetryable = (status: number): boolean =>
   status === 408 || status === 429 || status >= 500;
 
-/** `Retry-After` can be seconds or an HTTP date; OpenRouter may omit it. */
 const parseRetryAfter = (value: string | null): number | undefined => {
   if (!value) return undefined;
   const seconds = Number(value);
@@ -68,11 +64,6 @@ const parseRetryAfter = (value: string | null): number | undefined => {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 };
 
-/**
- * 429 needs a longer pause than 5xx: a 200 ms retry cannot clear a per-minute
- * or per-day quota. A server-provided `Retry-After` wins; otherwise back off
- * exponentially with jitter, always bounded so a run is never stuck.
- */
 const retryDelayMs = (status: number, attempt: number, retryAfter: string | null): number => {
   const jitter = Math.floor(Math.random() * 120);
   const hinted = parseRetryAfter(retryAfter);
@@ -83,10 +74,6 @@ const retryDelayMs = (status: number, attempt: number, retryAfter: string | null
   return Math.min(base * 2 ** (attempt - 1) + jitter, MAX_RETRY_DELAY_MS);
 };
 
-/**
- * 401/403 means the key is invalid or lacks permission. Retrying or rotating
- * models cannot fix that, so this error bypasses the retry loop entirely.
- */
 class OpenRouterAuthError extends Error {}
 
 @Injectable()
@@ -116,8 +103,6 @@ export class OpenRouterAdapter implements LlmPort {
     const fallbacks = this.config.get<string[]>("openRouter.fallbackModels") ?? [];
     const configuredModels = this.config.get<number>("openRouter.maxModels", DEFAULT_MAX_MODELS);
     const configuredAttempts = this.config.get<number>("openRouter.maxAttempts", DEFAULT_MAX_ATTEMPTS);
-    // Clamp defensively: a bad env value must not turn one run into an
-    // unbounded loop of HTTP calls.
     const maxModels = Math.min(Math.max(Math.trunc(configuredModels) || DEFAULT_MAX_MODELS, 1), 5);
     const maxAttempts = Math.min(Math.max(Math.trunc(configuredAttempts) || DEFAULT_MAX_ATTEMPTS, 1), 5);
     const models = [
@@ -168,7 +153,7 @@ export class OpenRouterAdapter implements LlmPort {
               await sleep(retryDelayMs(response.status, attempt, response.headers.get("retry-after")), signal);
               continue;
             }
-            break; // try the next model
+            break;
           }
 
           const data = (await response.json()) as OpenRouterResponse;
@@ -227,8 +212,6 @@ export class OpenRouterAdapter implements LlmPort {
             },
           };
         } catch (error) {
-          // Cancellation is terminal: no per-model retries and no fallback
-          // rotation, otherwise a cancelled run would keep burning HTTP calls.
           if (signal?.aborted || error instanceof LlmAbortedError) {
             throw new LlmAbortedError();
           }
@@ -252,11 +235,6 @@ export class OpenRouterAdapter implements LlmPort {
     );
   }
 
-  /**
-   * Every attempt receives an AbortSignal linked to the caller's signal plus
-   * the original 90s per-request timeout. The link is removed on settlement so
-   * a long retry loop cannot leak listeners.
-   */
   private fetchCompletion(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
     throwIfAborted(signal);
     const controller = new AbortController();

@@ -10,7 +10,7 @@ type AuthFieldProps = InputHTMLAttributes<HTMLInputElement> & {
 export function AuthField({ id, label, inputRef, ...inputProps }: AuthFieldProps) {
   return (
     <div className={styles.field}>
-      {/* placeholder=" " enables the floating label via :placeholder-shown */}
+      {}
       <input id={id} ref={inputRef} placeholder=" " className={styles.input} {...inputProps} />
       <label htmlFor={id} className={styles.label}>{label}</label>
     </div>

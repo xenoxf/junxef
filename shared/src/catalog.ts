@@ -1,14 +1,5 @@
 import type { ComponentSpec } from "./components.js";
 
-/**
- * The reusable component catalog. The agent discovers these through
- * `component.list` / `component.describe` and instantiates them with
- * `component.create`. Props are validated with the component's schema.
- *
- * `parts` lists only named entities the registry actually builds, so the agent
- * can animate them with `entity.animate(part)`. Components with generated rows
- * (legend, wavefront, fieldGrid) expose those rows through `world.describe`.
- */
 export const COMPONENT_CATALOG: readonly ComponentSpec[] = [
   {
     name: "rect",

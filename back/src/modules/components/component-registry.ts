@@ -40,7 +40,6 @@ const vec = (props: Props, key: string, x: number, y: number): { x: number; y: n
   return { x, y };
 };
 
-/** Catalog props carry JSON arrays as strings so they survive LLM tool args. */
 const jsonArray = (value: JsonValue | undefined): JsonValue[] => {
   if (Array.isArray(value)) return value;
   if (typeof value !== "string") return [];
@@ -71,7 +70,6 @@ const itemsOf = (value: JsonValue | undefined): Array<{ label: string; tone: Des
     })
     .filter((item) => item.label.length > 0);
 
-/** Approximate visual bounds used to size target-bound components. */
 const boundsOf = (entity: Entity): { w: number; h: number } => {
   const geometry = entity.geometry;
   if (!geometry) return { w: 120, h: 80 };
@@ -205,8 +203,6 @@ function build(
     case "calloutLabel": {
       const text = str(props, "text", "…");
       const labelW = Math.min(220, Math.max(80, text.length * 8 + 20));
-      // The leader line ends at the target, expressed in the label's local
-      // coordinates. Without a resolvable target it keeps a short default tail.
       const tipX = target ? target.transform.x - at.x : labelW / 2 + 30;
       const tipY = target ? target.transform.y - at.y : 76;
       return {
@@ -453,10 +449,6 @@ export class ComponentRegistry {
     return spec;
   }
 
-  /**
-   * Validate only when the agent instantiates a component. The preview endpoint
-   * stays permissive so designers can inspect partially-filled examples.
-   */
   validateProps(name: ComponentName, props: Props): void {
     const spec = this.describe(name);
     const problems: string[] = [];

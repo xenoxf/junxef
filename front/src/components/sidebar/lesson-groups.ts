@@ -9,15 +9,10 @@ export interface LessonGroup {
 
 const DAY_MS = 86_400_000;
 
-/** Start of the local day, so DST shifts cannot move a lesson to the wrong bucket. */
 function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
-/**
- * Turns the flat history into the chronological index the sidebar shows.
- * Pure and injectable `now` so grouping stays deterministic in tests.
- */
 export function groupLessons(lessons: Conversation[], now: Date = new Date()): LessonGroup[] {
   const today = startOfDay(now);
   const buckets: Record<LessonGroupLabel, Conversation[]> = {

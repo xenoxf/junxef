@@ -1,10 +1,5 @@
 import { DEFAULT_SCENE_BACKGROUND } from "@junxef/shared";
 
-/**
- * The workspace is a light paper surface. Agents may ask for a dark scene, but
- * that turns the explanation area into a black block, so dark values are
- * mapped back to the paper tone while light custom colours are respected.
- */
 export function sceneBackground(value: string | undefined): string {
   if (!value) return DEFAULT_SCENE_BACKGROUND;
   const hex = value.trim();

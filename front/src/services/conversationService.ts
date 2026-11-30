@@ -6,7 +6,6 @@ import type {
   SendMessageResult,
 } from "../types/conversation";
 
-/** CRUD and messaging for lessons. */
 export const conversationService = {
   list: ({ query = "", includeArchived = false }: ConversationListParams = {}) =>
     request<Conversation[]>(

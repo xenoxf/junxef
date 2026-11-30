@@ -10,8 +10,6 @@ import { isTrustProxyEnabled } from "./modules/security/rate-limit.guard";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  // Screenshots are PNG data URLs. They are larger than Express's 100 kB
-  // default, and the agent needs them to verify its own visual output.
   app.useBodyParser("json", { limit: "12mb" });
   const config = app.get(ConfigService);
 
@@ -34,8 +32,6 @@ async function bootstrap(): Promise<void> {
     }),
   );
   app.use(cookieParser());
-  // El backend se expone directamente en :3001: por defecto no se confía en
-  // X-Forwarded-For. Solo detrás de nginx se activa TRUST_PROXY=1 (un hop).
   app.getHttpAdapter().getInstance().set("trust proxy", isTrustProxyEnabled() ? 1 : false);
   app.useWebSocketAdapter(new WsAdapter(app));
   app.setGlobalPrefix(config.get<string>("apiPrefix") ?? "/api/v1");

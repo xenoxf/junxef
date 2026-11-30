@@ -1,15 +1,3 @@
-/**
- * Eval de calidad con LLM real (o con el servidor fake OpenRouter).
- * Requiere backend en marcha: node back/dist/main.js
- *
- * Rubric por caso (100 puntos):
- *   done 20 · entidades 10 · narración 10 · sin fallos 20
- *   herramienta específica 20 · evidencia en el mundo 10 · tiempo 10
- *
- * Un caso sólo aprueba si llega a 90 Y suma puntos tanto en "herramienta
- * específica" como en "evidencia": el total por sí solo puede esconder un
- * falso positivo cuando el modelo nunca llamó la herramienta bajo prueba.
- */
 import { existsSync, readFileSync } from "node:fs";
 
 const THRESHOLD = 90;

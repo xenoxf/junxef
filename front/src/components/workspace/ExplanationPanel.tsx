@@ -7,7 +7,6 @@ import styles from "../../styles/ExplanationPanel.module.css";
 
 interface ExplanationPanelProps {
   segments: NarrationSegment[];
-  /** Text deltas arriving while the narration script is still being written. */
   liveEntries: TranscriptEntry[];
   playhead: number;
   playing: boolean;
@@ -17,10 +16,6 @@ interface ExplanationPanelProps {
   timeLabel: (ms: number) => string;
 }
 
-/**
- * Floating text window driven by the same clock as the voice. The highlighted
- * fragment is the one being spoken; tapping a fragment seeks the lesson.
- */
 export function ExplanationPanel({
   segments,
   liveEntries,

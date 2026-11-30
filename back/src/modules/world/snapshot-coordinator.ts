@@ -8,14 +8,6 @@ interface PendingSnapshot {
   timer: NodeJS.Timeout;
 }
 
-/**
- * Bridges the fire-and-forget agent loop with the browser renderer.
- *
- * `world.screenshot` emits a request on the SSE stream; the client captures the
- * stage and POSTs it back. The runner awaits that upload so the model can see
- * its own work in the next turn. If the browser is not connected, the wait
- * expires and the agent falls back to the structured world description.
- */
 @Injectable()
 export class SnapshotCoordinator {
   private readonly pending = new Map<string, PendingSnapshot[]>();
@@ -64,7 +56,6 @@ export class SnapshotCoordinator {
       (entry) => entry.worldId === snapshot.worldId && snapshot.revision >= entry.revision,
     );
     if (index < 0) {
-      // Un snapshot de otro mundo/revisión no debe resolver un waiter ajeno.
       this.recent.set(runId, { snapshot, expiresAt: Date.now() + 30_000 });
       return false;
     }

@@ -28,14 +28,12 @@ const stripDiacritics = (word: string): string =>
     .replaceAll("Ñ", "n")
     .toLowerCase();
 
-/** El vocabulario MMS es [a-z']: devolvemos solo tokens alineables y su índice original. */
 export const alignableWords = (text: string): Array<{ index: number; word: string }> =>
   text
     .split(/\s+/)
     .map((word, index) => ({ index, word: stripDiacritics(word).replace(/[^a-z']/g, "") }))
     .filter((entry) => entry.word.length > 0);
 
-/** Decodifica PCM s16le desde un WAV, localizando el chunk `data`. */
 export const decodePcm16 = (wav: Buffer): Float32Array => {
   let offset = 12;
   while (offset + 8 <= wav.length) {
@@ -68,12 +66,6 @@ export const resample = (input: Float32Array, from: number, to = 16_000): Float3
   return output;
 };
 
-/**
- * Alineación forzada real (MMS CTC Viterbi). Requiere `FORCED_ALIGNMENT=on`
- * y descarga el modelo una vez (~317 MB int8). Devuelve null si no está
- * activada o falla, para que el llamador use la estimación de respaldo.
- * Los pesos del modelo son CC-BY-NC-4.0: revisar licencia antes de uso comercial.
- */
 export const alignWords = async (
   wav: Buffer,
   text: string,
@@ -99,7 +91,6 @@ export const alignWords = async (
         endMs: Math.round(timing.end * 1000),
       });
     }
-    // Los tokens sin vocales (números, símbolos) heredan el hueco vecino.
     let previous = 0;
     for (let index = 0; index < originals.length; index++) {
       const exact = timings.get(index);

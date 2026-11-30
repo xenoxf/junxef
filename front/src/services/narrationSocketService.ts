@@ -4,11 +4,6 @@ import { log, logDev, logError } from "./logService";
 const RECONNECT_BASE_MS = 300;
 const RECONNECT_MAX_ATTEMPTS = 3;
 
-/**
- * Narration bus client. The token stays valid until expiry and is bound to the
- * authenticated user, so a dropped socket can resubscribe with bounded
- * exponential backoff. On definitive failure callers fall back to browser speech.
- */
 export class NarrationSocket {
   private socket: WebSocket | null = null;
   private generation = 0;
@@ -68,14 +63,12 @@ export class NarrationSocket {
       ws.onopen = () => {
         if (!alive()) return;
         log("ws", "socket abierto · suscribiendo");
-        // Nest's WsAdapter dispatches on { event, data }, not { type, ... }.
         ws.send(JSON.stringify({ event: "subscribe", data: { token } }));
       };
       ws.onmessage = (message) => {
         if (!alive()) return;
         try {
           const raw = JSON.parse(String(message.data)) as Record<string, unknown>;
-          // Unwrap Nest's { event, data } envelope before reading the type.
           const body = raw.data && typeof raw.data === "object"
             ? raw.data as Record<string, unknown>
             : raw;
@@ -140,7 +133,6 @@ export class NarrationSocket {
   }
 
   disconnect(): void {
-    // The cleanup registered by connect() also cancels any pending retry.
     this.closeActive?.();
     this.closeActive = null;
     const ws = this.socket;

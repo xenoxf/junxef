@@ -25,7 +25,6 @@ describe("app store", () => {
     const state = useAppStore.getState();
     expect(state.user?.email).toBe("ana@example.com");
     expect(state.conversationId).toBe("conv-1");
-    // A terminal status releases the run so a retry is not treated as active.
     expect(state.runId).toBeNull();
     expect(state.status).toBe("done");
     expect(state.rate).toBe(0.35);
@@ -41,9 +40,6 @@ describe("app store", () => {
   });
 
   it("descarta el cursor y todo el estado del run al cambiar de conversación", () => {
-    // Regression: event ids are global. Reusing the cursor of lesson A when
-    // opening lesson B filters out all of B's events and freezes the UI in
-    // "Creando escena…".
     useAppStore.getState().setConversation("conv-a");
     useAppStore.getState().setEventCursor("event-42");
     useAppStore.getState().setRun("run-a");

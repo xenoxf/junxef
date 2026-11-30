@@ -14,11 +14,6 @@ const AUTH_PATHS = new Set([
   "/api/v1/auth/password-reset/confirm",
 ]);
 
-/**
- * El backend se publica directamente en :3001, así que por defecto NO se
- * confía en X-Forwarded-For. nginx debe activar explícitamente TRUST_PROXY=1.
- * main.ts usa esta misma función para configurar `trust proxy` de Express.
- */
 export const isTrustProxyEnabled = (): boolean => {
   const value = process.env.TRUST_PROXY?.trim().toLowerCase();
   return value === "1" || value === "true" || value === "yes";
@@ -34,7 +29,6 @@ interface LimitedRequest {
   authOwnerId?: string;
 }
 
-/** Normaliza IPv4, IPv4 mapeado en IPv6 y direcciones con puerto. */
 function normalizeIp(value: string | undefined): string | null {
   if (!value) return null;
   let ip = value.trim();
@@ -45,7 +39,6 @@ function normalizeIp(value: string | undefined): string | null {
   } else {
     const firstColon = ip.indexOf(":");
     const lastColon = ip.lastIndexOf(":");
-    // Solo `IPv4:puerto`: un IPv6 sin corchetes termina en grupos numéricos.
     if (firstColon > 0 && firstColon === lastColon && /^\d+$/.test(ip.slice(lastColon + 1))) {
       ip = ip.slice(0, lastColon);
     }
@@ -58,8 +51,6 @@ function normalizeIp(value: string | undefined): string | null {
 export class RateLimitGuard implements CanActivate {
   constructor(
     @Inject(CACHE_PORT) private readonly cache: CachePort,
-    //Este guard corre antes que AuthGuard, así que resuelve la identidad de
-    // las cookies validadas para que el bucket por usuario exista en producción.
     @Optional() private readonly auth?: AuthService,
   ) {}
 
@@ -74,8 +65,6 @@ export class RateLimitGuard implements CanActivate {
     const ttl = Math.ceil(windowMs / 1000) * 2;
 
     const identities = [this.clientIp(request, isTrustProxyEnabled())];
-    // Un atacante con botnet puede rotar IPs, pero no la cuenta: ambos
-    // buckets se cuentan y cualquiera que se agote bloquea la petición.
     const owner = request.authOwnerId ?? (await this.resolveOwner(request));
     if (owner) identities.push(`user:${owner}`);
 
@@ -94,7 +83,6 @@ export class RateLimitGuard implements CanActivate {
     return true;
   }
 
-  /** Solo identidades validadas por AuthService: una cookie falsa no cuenta. */
   private async resolveOwner(request: LimitedRequest): Promise<string | null> {
     if (!this.auth) return null;
     try {
@@ -106,7 +94,6 @@ export class RateLimitGuard implements CanActivate {
       const guestId = request.cookies?.[GUEST_COOKIE];
       if (guestId && (await this.auth.validateGuest(guestId))) return guestId;
     } catch {
-      // Si la sesión no se puede validar, el guard de autenticación decidirá.
     }
     return null;
   }
@@ -116,12 +103,9 @@ export class RateLimitGuard implements CanActivate {
     if (trustProxy) {
       const header = request.headers?.["x-forwarded-for"];
       const rawHeader = Array.isArray(header) ? header.at(-1) : header;
-      // Con un solo proxy de confianza, el último hop es el que añadió nginx.
       const forwarded = normalizeIp(rawHeader?.split(",").at(-1));
       if (forwarded) return forwarded;
     }
-    // Sin proxy de confianza XFF es falsificable: solo cuenta el socket.
-    // req.ip es equivalente al socket mientras Express no confíe en proxies.
     return socketIp ?? normalizeIp(request.ip) ?? "anonymous";
   }
 }

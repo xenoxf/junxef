@@ -91,7 +91,6 @@ export const loadBlueprints = async (root: string): Promise<Blueprint[]> => {
   return raws.map((raw, index) => parseBlueprint(raw, join(dir, `blueprint-${index}.json`)));
 };
 
-/** Genera el fragmento de configuración MCP para los agentes de desarrollo. */
 export const opencodeMcpConfig = (capabilities: Capability[]): Record<string, unknown> => {
   const servers: Record<string, unknown> = {};
   for (const capability of capabilities) {
@@ -106,7 +105,6 @@ export const opencodeMcpConfig = (capabilities: Capability[]): Record<string, un
   return { mcpServers: servers };
 };
 
-/** Genera el manifiesto de herramientas que el adaptador de la app debe registrar. */
 export const appToolManifest = (capabilities: Capability[]): Array<Record<string, unknown>> =>
   capabilities
     .filter((capability) => capability.enabled && capability.plane !== "dev-agent" && capability.kind === "tool")

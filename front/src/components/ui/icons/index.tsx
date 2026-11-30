@@ -5,7 +5,6 @@ interface IconProps {
   className?: string;
 }
 
-/** Thin, round-capped line icons so controls read without a text label. */
 function Svg({ size = 24, className, children }: IconProps & { children: ReactNode }) {
   return (
     <svg

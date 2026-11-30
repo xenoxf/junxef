@@ -26,7 +26,6 @@ const decodeEntities = (text: string): string =>
     .replaceAll("&quot;", '"')
     .replaceAll("&#39;", "'");
 
-/** Extracción simple y sin dependencias para HTML estático (Jina/Trafilatura son el primer intento). */
 export const htmlToText = (html: string): string => {
   const withoutNoise = html
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
@@ -43,7 +42,6 @@ export const htmlToText = (html: string): string => {
     .slice(0, MAX_FETCH_BYTES);
 };
 
-/** Lee como máximo MAX_FETCH_BYTES del cuerpo, sin acumular respuestas sin límite. */
 const readLimitedBody = async (response: Response): Promise<string> => {
   const body = response.body;
   if (!body) return (await response.text()).slice(0, MAX_FETCH_BYTES);
@@ -68,7 +66,6 @@ const readLimitedBody = async (response: Response): Promise<string> => {
   return text + decoder.decode();
 };
 
-/** Jina sólo se usa si se activa explícitamente: por defecto, una sola API externa (OpenRouter). */
 const readThroughJina = async (url: URL): Promise<string | null> => {
   if (process.env.JINA_READER !== "on") return null;
   try {
@@ -85,11 +82,6 @@ const readThroughJina = async (url: URL): Promise<string | null> => {
   }
 };
 
-/**
- * Descarga directa sin seguir redirecciones automáticamente: cada `Location`
- * se resuelve contra la URL actual y se vuelve a validar con el guard antes de
- * hacer la siguiente petición. Un salto a un host privado falla con UnsafeUrlError.
- */
 const readDirect = async (url: URL): Promise<string> => {
   let current = url;
   for (let redirects = 0; ; redirects += 1) {
@@ -109,7 +101,6 @@ const readDirect = async (url: URL): Promise<string> => {
       } catch {
         throw new UnsafeUrlError("Destino de redirección inválido");
       }
-      // Cada destino se revalida: ni siquiera un 302 a 127.0.0.1 se sigue.
       current = assertPublicHttpUrl(next.toString());
       await response.body?.cancel().catch(() => undefined);
       continue;
@@ -122,7 +113,6 @@ const readDirect = async (url: URL): Promise<string> => {
   }
 };
 
-/** Lee una URL pública y devuelve texto limpio. Nunca sigue redirecciones a hosts privados. */
 export const readPage = async (input: string): Promise<PageRead> => {
   const url = assertPublicHttpUrl(input);
   const jinaText = await readThroughJina(url);

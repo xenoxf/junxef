@@ -25,11 +25,6 @@ import { InMemoryCache } from "../../infrastructure/redis/cache.adapter.js";
 import { WebResearchService } from "../../infrastructure/web-research/web-research.service.js";
 import { plotFunction } from "../../infrastructure/math/plot.adapter.js";
 
-/**
- * Tools are grouped by the job the agent is doing, not by a fixed pipeline.
- * The runner can revisit any phase, so the reviewing set includes the editing
- * tools needed to actually repair what the model sees.
- */
 export const MODE_TOOLS: Record<AgentMode, readonly string[]> = {
   planning: [
     "world.describe",
@@ -159,8 +154,6 @@ const planKey = (ctx: ToolContext): string =>
   `plan:${ctx.conversationId ?? ctx.sessionId}`;
 
 const findEntity = (ctx: ToolContext, id: string): Entity | undefined => {
-  // Later tools in the same response must see entities created by earlier
-  // tools even if the delta has not been committed yet.
   for (const op of ctx.ops) {
     if (op.op === "entity.create") {
       if (op.entity.id === id) return op.entity;
@@ -210,7 +203,6 @@ export class ToolRegistry {
     return [...MODE_TOOLS[mode]];
   }
 
-  /** OpenRouter-compatible tool definitions for the current mode. */
   definitionsForMode(mode: AgentMode): Array<Record<string, unknown>> {
     return this.namesForMode(mode).map((name) => {
       const key = name as keyof typeof TOOL_SCHEMAS;
@@ -790,8 +782,6 @@ export class ToolRegistry {
         const sessionPrefix = `${ctx.sessionId}:`;
         const memories: Array<{ key: string; value: string | null; scope: string }> = [];
         for (const key of index) {
-          // Keys are memory:<scope>:<sessionId>:<key>. Only this session's
-          // notes are indexed, and an explicit scope narrows the lookup.
           const match = /^memory:(session|learner|world):(.*)$/.exec(key);
           const foundScope = match?.[1];
           const remainder = match?.[2];
@@ -820,7 +810,6 @@ export class ToolRegistry {
     }
   }
 
-  /** Build the validated delta from accumulated operations. */
   buildDelta(ctx: ToolContext) {
     return WorldDeltaSchema.parse({
       type: "world_delta",

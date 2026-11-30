@@ -38,7 +38,7 @@ describe("cola de deltas del usuario", () => {
     queue.enqueue([{ op: "camera.set", x: 2, y: 2, zoom: 2 }], onError);
     await vi.advanceTimersByTimeAsync(200);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1); // 20 eventos → 1 petición
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(revisionOf(fetchMock.mock.calls[0]?.[1] as RequestInit)).toBe(1);
     expect((JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string) as { ops: unknown[] }).ops).toHaveLength(1);
 
@@ -65,7 +65,7 @@ describe("cola de deltas del usuario", () => {
     new UserDeltaQueue().enqueue([{ op: "camera.set", x: 5, y: 5, zoom: 1 }], onError);
     await vi.advanceTimersByTimeAsync(300);
 
-    expect(fetchMock).toHaveBeenCalledTimes(3); // POST 409 → GET → POST
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(revisionOf(fetchMock.mock.calls[2]?.[1] as RequestInit)).toBe(2);
     expect(onError).not.toHaveBeenCalled();
   });

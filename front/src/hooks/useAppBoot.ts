@@ -10,10 +10,6 @@ import { log, logError } from "../services/logService";
 import { notifyError } from "../lib/notify";
 import { useAppStore } from "../store/useAppStore";
 
-/**
- * StrictMode mounts the app twice in development. Memoise the one-time boot so
- * we don't create two guest sessions and two history requests on every reload.
- */
 let bootPromise: Promise<BootResult> | null = null;
 
 function loadInitialData(): Promise<BootResult> {
@@ -50,7 +46,6 @@ function loadInitialData(): Promise<BootResult> {
   return bootPromise;
 }
 
-/** Applies the initial session and lesson history to the store once. */
 export function useAppBoot(): void {
   useEffect(() => {
     let active = true;

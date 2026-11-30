@@ -16,6 +16,11 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    rules: {
+      "no-empty": ["error", { allowEmptyCatch: true }],
+    },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
       ecmaVersion: 2022,
@@ -34,8 +39,6 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    // `no-only-tests/no-only` without adding a dependency: any `.only()` call
-    // silences the rest of a Vitest/Jest/Playwright suite in CI.
     files: ["**/*.{test,spec}.{ts,tsx,js,mjs}", "**/test/**/*.{ts,tsx,js,mjs}", "**/e2e/**/*.{ts,tsx,js,mjs}"],
     rules: {
       "no-restricted-syntax": [

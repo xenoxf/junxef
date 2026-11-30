@@ -11,18 +11,15 @@ function query(): MediaQueryList | null {
   return motionQuery;
 }
 
-/** True when the user asked the OS/browser to minimize animation. */
 export function prefersReducedMotion(): boolean {
   return query()?.matches ?? false;
 }
 
-/** GSAP keeps its ticker (the lesson clock needs it) but stops animating on its own. */
 function syncGsapWithMotionPreference(): void {
   if (prefersReducedMotion()) gsap.globalTimeline.pause();
   else gsap.globalTimeline.resume();
 }
 
-/** Subscribe to OS motion preference changes; returns an unsubscribe function. */
 export function onReducedMotionChange(listener: (reduced: boolean) => void): () => void {
   const handleChange = (): void => listener(prefersReducedMotion());
   motionListeners.add(handleChange);
@@ -43,15 +40,6 @@ export function onReducedMotionChange(listener: (reduced: boolean) => void): () 
 onReducedMotionChange(syncGsapWithMotionPreference);
 syncGsapWithMotionPreference();
 
-/**
- * One clock for the whole lesson. GSAP timelines are seeked by this clock
- * instead of running on their own, so animations, camera moves and narration
- * cues stay in sync when the user changes speed or seeks.
- *
- * This is the only authority for time. Consumers (including AudioScheduler)
- * are slaves: they receive time/playing via sync() or onTick() and never keep
- * an independent running timer of their own.
- */
 export class PlaybackClock {
   private time = 0;
   private length = 0;

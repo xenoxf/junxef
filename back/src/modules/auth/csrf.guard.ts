@@ -7,7 +7,6 @@ export class CsrfGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<Request>();
     if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return true;
-    // Requests without an ambient credential cannot be CSRF'd.
     if (!request.cookies?.[SESSION_COOKIE] && !request.cookies?.[GUEST_COOKIE]) return true;
     const cookie = request.cookies?.[CSRF_COOKIE];
     const header = request.header("x-csrf-token");

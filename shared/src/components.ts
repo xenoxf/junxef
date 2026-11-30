@@ -34,7 +34,6 @@ export type DesignTone = z.infer<typeof DesignToneSchema>;
 export const EmphasisSchema = z.enum(["subtle", "normal", "strong"]);
 export type Emphasis = z.infer<typeof EmphasisSchema>;
 
-/** Single source of truth for visual tokens, shared by backend and renderer. */
 export const DESIGN_TOKENS: Record<DesignTone, { color: string; soft: string }> = {
   neutral: { color: "#94a3b8", soft: "#334155" },
   primary: { color: "#38bdf8", soft: "#0c4a6e" },
@@ -45,13 +44,7 @@ export const DESIGN_TOKENS: Record<DesignTone, { color: string; soft: string }> 
   info: { color: "#a78bfa", soft: "#3730a3" },
 };
 
-/**
- * Canva-like reusable building blocks. The agent composes these; it never
- * hand-writes layout code for a domain. New components can be added here
- * without touching the agent loop.
- */
 export const ComponentNameSchema = z.enum([
-  // foundation primitives
   "rect",
   "ellipse",
   "line",
@@ -62,7 +55,6 @@ export const ComponentNameSchema = z.enum([
   "image",
   "group",
   "particle",
-  // semantic / pedagogical components
   "speechBubble",
   "calloutLabel",
   "dimensionLine",

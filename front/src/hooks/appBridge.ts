@@ -1,9 +1,5 @@
 import type { MutableRefObject } from "react";
 
-/**
- * Small indirection shared by the stage, run and lesson-action hooks. It avoids
- * circular hook dependencies while letting each hook keep a single concern.
- */
 export interface AppBridge {
   onStageTick: (timeMs: number, playing: boolean) => void;
   teardownRun: () => void;

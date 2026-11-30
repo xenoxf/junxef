@@ -147,7 +147,6 @@ describe("seek / repetir desde aquí", () => {
 
     scheduler.sync(1000, true);
     expect(spoken).toHaveLength(1);
-    // offset > 1500 ms used to leave the utterance silent altogether.
     scheduler.sync(3500, true);
 
     expect(spoken).toHaveLength(2);
@@ -183,13 +182,13 @@ describe("seek / repetir desde aquí", () => {
     expect(FakeAudio.instances[0]?.currentTime).toBe(0);
     expect(spoken).toHaveLength(0);
 
-    scheduler.sync(3000, true); // repeatFromHere / seek -> offset 2000 ms
+    scheduler.sync(3000, true);
 
     expect(FakeAudio.instances).toHaveLength(2);
     expect(FakeAudio.instances[1]?.currentTime).toBe(0);
     expect(spoken).toHaveLength(0);
     const last = reports.at(-1);
-    expect(last?.startMs).toBe(3000); // karaoke anclado al inicio real de la voz
+    expect(last?.startMs).toBe(3000);
     expect(last?.words.map((word) => word.word)).toEqual(["mundo", "otra"]);
   });
 
@@ -242,7 +241,7 @@ describe("formato de audio y voz", () => {
 
     expect(utterance).toBeTruthy();
     const spokenUtt = speech.speak.mock.calls[0]?.[0] as FakeUtterance;
-    expect(spokenUtt.text).toBe(text); // 400 chars era el límite anterior
+    expect(spokenUtt.text).toBe(text);
     expect(spokenUtt.onend).toBeTypeOf("function");
     spokenUtt.onend?.();
     expect(ended).toBe(true);

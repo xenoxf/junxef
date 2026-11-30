@@ -4,14 +4,12 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { seoPlugin } from "./vite.seo";
 
-// `nest start --watch` tarda ~20 s en compilar. Avisar antes de que el front
-// quede disponible evita confundir los 500 del proxy con un fallo del código.
 function backendPreflight(target: string): Plugin {
   return {
     name: "junxef-backend-preflight",
     configureServer(server) {
       const { logger } = server.config;
-      const maxAttempts = 15; // 15 × 2 s = 30 s
+      const maxAttempts = 15;
       let attempts = 0;
       let finished = false;
       const timer = setInterval(() => {
@@ -29,7 +27,6 @@ function backendPreflight(target: string): Plugin {
               return;
             }
           } catch {
-            // Todavía arrancando: se reintenta en el siguiente tick.
           }
           if (attempts >= maxAttempts) {
             finished = true;
@@ -47,8 +44,6 @@ function backendPreflight(target: string): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  // loadEnv solo mira el cwd; con pnpm/turbo es front/, así que el .env de la
-  // raíz del monorepo (donde se documenta VITE_API_TARGET) se ignoraba.
   const envDir = fileURLToPath(new URL("..", import.meta.url));
   const env = loadEnv(mode, envDir, "VITE_");
   const apiTarget = env.VITE_API_TARGET ?? "http://127.0.0.1:3001";

@@ -55,12 +55,12 @@ describe("ssrf guard", () => {
 
   it("bloquea IPv4 en decimal, octal y hexadecimal", () => {
     for (const url of [
-      "http://2130706433/", // 127.0.0.1 en decimal
-      "http://0177.0.0.1/", // octal
-      "http://0x7f000001/", // hexadecimal
-      "http://127.1/", // forma corta
-      "http://0/", // 0.0.0.0
-      "http://3232235777/", // 192.168.1.1
+      "http://2130706433/",
+      "http://0177.0.0.1/",
+      "http://0x7f000001/",
+      "http://127.1/",
+      "http://0/",
+      "http://3232235777/",
     ]) {
       expect(() => assertPublicHttpUrl(url), url).toThrow(UnsafeUrlError);
       expect(isSafeResultUrl(url), url).toBe(false);
@@ -191,7 +191,6 @@ describe("lector de páginas", () => {
     const realFetch = globalThis.fetch;
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
-      // El guard exige un host público: enrutamos ese host al servidor local.
       if (url.hostname === "public.example") {
         url.protocol = "http:";
         url.hostname = "127.0.0.1";

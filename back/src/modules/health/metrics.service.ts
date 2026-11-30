@@ -1,15 +1,10 @@
 import { Injectable, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
-/** Number of run durations kept for the rolling latency percentiles. */
 export const LATENCY_WINDOW_SIZE = 500;
 const TOKENS_PER_UNIT = 1_000_000;
 const COST_PRECISION = 6;
 
-/**
- * Everything the runner is allowed to hand over: identifiers, counters and
- * token usage. No prompts, goals, tool arguments or model output text.
- */
 export interface RunMetricsRecord {
   runId: string;
   conversationId: string;
@@ -63,16 +58,6 @@ export const emptyMetricsSnapshot = (enabled = false): MetricsSnapshot => ({
 
 const roundCost = (value: number): number => Number(value.toFixed(COST_PRECISION));
 
-/**
- * Process-local, in-memory metrics. Deliberately content-free: only IDs,
- * counters, latencies and an estimated cost derived from token usage.
- * This is a best-effort observability layer; restarts reset the counters.
- *
- * `snapshot()` alimenta GET /health/metrics, que es público por diseño: no
- * incluye prompts, goals, tool arguments, texto del modelo ni identificadores
- * de sesión/usuario. Si en el futuro se añade cualquier dato por run, debe
- * moverse a un endpoint autenticado (como /conversations/:id/metrics).
- */
 @Injectable()
 export class MetricsService {
   private readonly enabled: boolean;
@@ -101,16 +86,11 @@ export class MetricsService {
     return this.enabled;
   }
 
-  /** Apply a token price (credits per million tokens) to a usage sample. */
   estimateCost(promptTokens: number, completionTokens: number): number {
     if (!this.enabled || this.costPerMillionTokens <= 0) return 0;
     return roundCost(((promptTokens + completionTokens) / TOKENS_PER_UNIT) * this.costPerMillionTokens);
   }
 
-  /**
-   * Final per-run metrics event, kept only in this service's memory.
-   * Never published to the SSE stream and never persisted with prompt text.
-   */
   recordRun(record: Omit<RunMetricsRecord, "estimatedCost">): RunMetricsRecord | null {
     if (!this.enabled) return null;
 
@@ -137,17 +117,14 @@ export class MetricsService {
     return stored;
   }
 
-  /** Last cost/latency summary for a conversation (no prompt content). */
   metricsFor(conversationId: string): RunMetricsRecord | null {
     return this.lastByConversation.get(conversationId) ?? null;
   }
 
-  /** Ready for a future GET /runs/:runId/metrics endpoint. */
   metricsForRun(runId: string): RunMetricsRecord | null {
     return this.lastByRun.get(runId) ?? null;
   }
 
-  /** Aggregated numbers for GET /health/metrics. */
   snapshot(): MetricsSnapshot {
     if (!this.enabled) return emptyMetricsSnapshot(false);
     return {

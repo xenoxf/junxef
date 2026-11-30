@@ -1,4 +1,3 @@
-/** Authentication data shared by the auth service, the store and the UI. */
 
 export interface User {
   id: string;

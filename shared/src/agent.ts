@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { ToolCallSchema, ToolResultSchema } from "./tools.js";
 
-/**
- * Modes scope what the agent can see and do, mirroring the proven pattern
- * from tldraw's agent starter kit. They are not domain-specific.
- */
 export const AgentModeSchema = z.enum([
   "planning",
   "storyboard",

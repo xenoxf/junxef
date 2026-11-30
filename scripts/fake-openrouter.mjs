@@ -1,11 +1,3 @@
-/**
- * Local OpenRouter-compatible LLM for deterministic regression testing.
- *
- * The same server also exposes the tiny SearXNG JSON endpoint used by
- * `web.search`, so the eval can exercise web evidence without external
- * services. Tool names arriving here are already sanitized (`math.plot` ->
- * `math_plot`); the OpenRouter adapter maps them back before execution.
- */
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.FAKE_PORT ?? 4100);
@@ -20,7 +12,6 @@ const NEXT_PHASE = {
   reviewing: "reviewing",
 };
 
-/** Detects the backend agent phase from the tools offered in the request. */
 function phaseFor(names) {
   if (names.has("plan_write")) return "planning";
   if (names.has("world_branch")) return "reviewing";
@@ -30,7 +21,6 @@ function phaseFor(names) {
   return "planning";
 }
 
-/** Reconstructs how many turns of the current phase already happened. */
 function turnsInPhase(messages, currentPhase) {
   let phase = "planning";
   let turns = 0;
@@ -71,7 +61,6 @@ const BUILDING_TOOL = {
   generic: "component_create",
 };
 
-/** Scripted calls: every phase does real work and finishes with step_done. */
 function scriptFor(phase, scenario) {
   switch (phase) {
     case "planning":
@@ -87,7 +76,6 @@ function scriptFor(phase, scenario) {
   }
 }
 
-/** Arguments chosen so each tool leaves verifiable evidence in the world. */
 const ARGUMENTS = {
   plan_write: (goal) => ({
     goal: goal || "Explicar el tema con una animación",
@@ -170,7 +158,6 @@ function chooseTool(payload) {
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", `http://127.0.0.1:${PORT}`);
 
-  // Minimal SearXNG JSON API so `web.search` returns real, citable results.
   if (url.pathname === "/search") {
     const query = url.searchParams.get("q") ?? "fusión nuclear";
     response.writeHead(200, { "Content-Type": "application/json" });
@@ -195,7 +182,6 @@ const server = createServer((request, response) => {
     return;
   }
 
-  // OpenRouter's base URL usually includes `/api/v1`, so accept both paths.
   if (!url.pathname.endsWith("/chat/completions")) {
     response.writeHead(404, { "Content-Type": "application/json" });
     response.end(JSON.stringify({ error: { message: "Not found" } }));

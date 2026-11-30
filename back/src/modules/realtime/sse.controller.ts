@@ -30,8 +30,6 @@ export class SseController {
       throw new NotFoundException("Conversación no encontrada");
     }
 
-    // EventSource cannot set Last-Event-ID manually, so the client also passes
-    // the cursor as a query parameter when it reconnects.
     let after = lastEventId ?? afterQuery ?? "0";
     return new Observable<MessageEvent>((subscriber) => {
       let closed = false;
@@ -46,7 +44,6 @@ export class SseController {
             subscriber.next({ id: entry.id, type: entry.event.type, data: entry.event });
           }
         } catch (error) {
-          // Transient read failures retry on the next tick instead of killing the stream.
           console.error(`[junxef] sse read ${id}`, error);
         } finally {
           polling = false;

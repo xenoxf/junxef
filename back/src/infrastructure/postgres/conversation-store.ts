@@ -48,11 +48,6 @@ const toRecord = (row: ConversationRow): ConversationRecord => ({
   ...(row.last_goal ? { lastGoal: row.last_goal } : {}),
 });
 
-/**
- * Persistencia SQL de conversaciones y mensajes. Se activa solo cuando el
- * puerto de base de datos es Postgres real; con el adaptador en memoria el
- * servicio de agente sigue usando Redis como antes (tests y desarrollo).
- */
 @Injectable()
 export class ConversationStore implements OnModuleInit {
   readonly enabled: boolean;
@@ -153,13 +148,6 @@ export class ConversationStore implements OnModuleInit {
     return rows.map(toRecord);
   }
 
-  /**
-   * Transfiere en SQL todas las conversaciones de un invitado a su cuenta.
-   * `session_id` pasa a ser el id estable del usuario para que el índice
-   * `session-world:*` migrado siga apuntando a la misma identidad.
-   * Devuelve las filas migradas para que la capa de caché pueda replicar el
-   * cambio; con el adaptador en memoria no hace nada.
-   */
   async claimOwner(
     guestId: string,
     userId: string,

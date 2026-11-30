@@ -33,11 +33,6 @@ function scrubSvgAttributes(element: Element): void {
   }
 }
 
-/**
- * Defense in depth: the backend already sanitizes geometry, but markup may
- * come from an older world or a local import. Only a plain <svg> tree with no
- * scripts, event handlers, styles or executable references is imported.
- */
 export function sanitizeSvgMarkup(markup: string): string {
   if (typeof DOMParser === "undefined" || typeof XMLSerializer === "undefined") return "";
   try {
@@ -116,7 +111,6 @@ const loadKatex = (): Promise<KatexRenderer> => {
   return katexPromise;
 };
 
-/** LaTeX en texto con $...$ o \(...\): se renderiza en un foreignObject con KaTeX (trust desactivado). */
 function mathTextNode(text: string, fontSize: number, color: string): SVGElement | null {
   const expression = text.startsWith("$") && text.endsWith("$")
     ? text.slice(1, -1)
@@ -144,7 +138,6 @@ function mathTextNode(text: string, fontSize: number, color: string): SVGElement
       });
     })
     .catch(() => {
-      // KaTeX no disponible: el texto plano sigue siendo legible.
     });
   return holder;
 }
@@ -243,7 +236,6 @@ function drawGeometry(entity: Entity): SVGElement[] {
           nodes.push(document.importNode(root, true) as unknown as SVGElement);
         }
       } catch {
-        // Invalid markup is ignored; the rest of the scene still renders.
       }
       break;
     }
@@ -406,7 +398,6 @@ export class SvgStage implements Stage {
     this.interaction?.onSelect?.(id);
   }
 
-  /** An injected clock is shared with a Pixi stage that fell back to SVG. */
   constructor(clock?: PlaybackClock) {
     this.clock = clock ?? new PlaybackClock();
     this.ownsClock = !clock;
@@ -449,8 +440,6 @@ export class SvgStage implements Stage {
     this.targets.clear();
     this.svg.replaceChildren();
     this.svg.setAttribute("viewBox", `0 0 ${world.viewport.width} ${world.viewport.height}`);
-    // Camera rotation is applied to this wrapper: viewBox handles pan/zoom,
-    // rotation cannot be expressed in a viewBox alone.
     const sceneRoot = document.createElementNS(SVG_NS, "g");
     sceneRoot.dataset.sceneRoot = "true";
     this.svg.appendChild(sceneRoot);
@@ -476,7 +465,6 @@ export class SvgStage implements Stage {
       const layer = layerGroups.get(entity.layer) ?? layerGroups.values().next().value;
       if (layer) this.renderEntity(entity, layer, world, visited);
     }
-    // Defensive: cycles or orphaned entities still get rendered once.
     for (const entity of entities) {
       if (visited.has(entity.id)) continue;
       const layer = layerGroups.get(entity.layer) ?? layerGroups.values().next().value;
@@ -542,7 +530,6 @@ export class SvgStage implements Stage {
     }
   }
 
-  /** Resolve a named part using the same key that registered it in renderEntity. */
   private partTargetKey(ownerId: string, name: string | undefined): string | null {
     if (!name) return null;
     const direct = `${ownerId}::part:${name}`;
@@ -588,7 +575,6 @@ export class SvgStage implements Stage {
     const keyframes = [...animation.keyframes].sort((a, b) => a.t - b.t);
     if (keyframes.length === 0) return;
     if (prefersReducedMotion()) {
-      // No interpolated GSAP tween at all: jump straight to the final pose.
       const last = keyframes.at(-1)!;
       target.proxy[property] = last.value;
       applyTransform(target.group, target.proxy);
@@ -689,7 +675,6 @@ export class SvgStage implements Stage {
     }
   }
 
-  /** Inverse camera rotation for pointer deltas (viewBox coordinates). */
   private unrotate(dx: number, dy: number): { x: number; y: number } {
     const radians = (-this.cameraProxy.rotation * Math.PI) / 180;
     const cos = Math.cos(radians);
@@ -749,8 +734,6 @@ export class SvgStage implements Stage {
 
   async capture(): Promise<string> {
     if (!this.svg || !this.world) return "";
-    // A cloned, explicitly sized SVG rasterizes reliably: the live element
-    // uses 100% sizing for layout, which gives an image no intrinsic size.
     const clone = this.svg.cloneNode(true) as SVGSVGElement;
     clone.setAttribute("xmlns", SVG_NS);
     clone.setAttribute("width", String(this.world.viewport.width));

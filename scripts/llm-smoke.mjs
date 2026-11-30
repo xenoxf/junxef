@@ -1,7 +1,3 @@
-/**
- * End-to-end smoke test against a REAL OpenRouter key using only free models.
- * Start the backend first: node back/dist/main.js
- */
 import { readFileSync } from "node:fs";
 
 const env = Object.fromEntries(

@@ -26,14 +26,6 @@ export class HealthController {
     };
   }
 
-  /**
-   * Público a propósito (la clase es `@Public()`): es una sonda operacional,
-   * no analítica. Solo contadores agregados y latencias; nunca prompts, goals,
-   * argumentos de herramientas, texto del modelo, ids de sesión ni direcciones
-   * IP. Los IDs por conversación/run se guardan solo en memoria del proceso y
-   * no se exponen aquí. Con `METRICS_ENABLED=false` la ruta sigue pública pero
-   * devuelve el snapshot vacío con `enabled: false`.
-   */
   @Get("metrics")
   metrics(): MetricsSnapshot {
     return this.metricsService?.snapshot() ?? emptyMetricsSnapshot();

@@ -1,21 +1,3 @@
-/**
- * Descarga una voz Piper gratuita para el modo TTS local del servidor.
- * Gratis y opcional: sin voz, la app usa Web Speech y sigue siendo funcional.
- *
- * Uso:
- *   node scripts/bootstrap-voices.mjs                       # es_ES-sharvard-medium a ./voices
- *   VOICES_DIR=/voices VOICE_ID=es_ES-sharvard-medium node scripts/bootstrap-voices.mjs
- *   VOICE_SHA256=<sha256> VOICE_URL=https://.../voice.onnx node scripts/bootstrap-voices.mjs
- *
- * Integridad: HuggingFace publica el SHA-256 (LFS oid) del `.onnx` y el SHA-1
- * del blob git del `.onnx.json` en su API de árbol. Si están disponibles se
- * verifican ANTES de escribir el fichero; `VOICE_SHA256` los sustituye cuando
- * la voz se sirve desde otro proveedor. Si el proveedor no publica checksum
- * (o la consulta falla) el script avisa explícitamente y descarga sin
- * verificación: se documenta como limitación, no se finge seguridad.
- * Un checksum solo garantiza integridad, no autenticidad ni licencia: revisa
- * siempre el MODEL_CARD de la voz (ver NOTICE).
- */
 import { createHash } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -23,7 +5,6 @@ import { dirname, join } from "node:path";
 const voiceId = process.env.VOICE_ID ?? "es_ES-sharvard-medium";
 const voicesDir = process.env.VOICES_DIR ?? join(process.cwd(), "voices");
 const repo = process.env.VOICE_HF_REPO ?? "rhasspy/piper-voices";
-// Convención del repo: es_ES-sharvard-medium -> es/es_ES/sharvard/medium/...
 const [locale = "es_ES", name = "sharvard", quality = "medium"] = voiceId.split("-");
 const language = locale.split("_")[0];
 const hfDir = process.env.VOICE_HF_PATH
@@ -36,7 +17,6 @@ const modelUrl = process.env.VOICE_URL ?? `${base}/${modelFile}`;
 const configUrl = process.env.VOICE_CONFIG_URL ?? `${base}/${configFile}`;
 
 const sha256 = (buffer) => createHash("sha256").update(buffer).digest("hex");
-// git guarda los ficheros no-LFS como "blob <size>\0<contenido>".
 const gitBlobSha1 = (buffer) =>
   createHash("sha1").update(`blob ${buffer.length}\0`).update(buffer).digest("hex");
 
@@ -48,7 +28,6 @@ const exists = async (path) => {
   }
 };
 
-/** Metadatos publicados por HuggingFace para los ficheros de la voz. */
 const providerFiles = async () => {
   try {
     const response = await fetch(`https://huggingface.co/api/models/${repo}/tree/main/${hfDir}`, {
@@ -62,10 +41,6 @@ const providerFiles = async () => {
   }
 };
 
-/**
- * Descarga y verifica un fichero. `expected` puede ser null: en ese caso se
- * informa de la limitación y se continúa (el proveedor no publica checksum).
- */
 const downloadVerified = async ({ url, path, expected, algorithm, label }) => {
   if (!expected) {
     console.warn(`Aviso: sin checksum publicado para ${label}; integridad NO verificada.`);
@@ -92,7 +67,6 @@ const downloadVerified = async ({ url, path, expected, algorithm, label }) => {
   if (expected) {
     const actual = algorithm === "sha256" ? sha256(buffer) : gitBlobSha1(buffer);
     if (actual !== expected) {
-      // No escribir un fichero corrupto ni silenciar una posible suplantación.
       throw new Error(`${label}: checksum mismatch (esperado ${expected}, obtenido ${actual})`);
     }
     console.log(`${label}: ${algorithm} verificado (${actual})`);

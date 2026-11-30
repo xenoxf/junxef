@@ -28,8 +28,6 @@ export interface AuthResult {
   session: UserSession;
 }
 
-// Coincide con el TTL de AgentService.save: el historial de una cuenta no debe
-// desaparecer al día (el índice usaba 86400 s antes de la migración).
 const HISTORY_TTL_SECONDS = 30 * 24 * 60 * 60;
 const RESET_WINDOW_SECONDS = 15 * 60;
 const RESET_MAX_PER_ACCOUNT = 5;
@@ -48,7 +46,6 @@ export class AuthService {
     @Inject(CACHE_PORT) private readonly cache: CachePort,
     private readonly mailer: MailerService,
     private readonly config: ConfigService,
-    // Global desde PostgresModule; opcional para el modo memoria y los tests.
     @Optional() private readonly store?: ConversationStore,
   ) {
     this.resetSecret = this.config.get<string>("auth.resetSecret") ?? randomBytes(32).toString("hex");
@@ -57,7 +54,6 @@ export class AuthService {
   async register(email: string, password: string, name?: string, guestId?: string): Promise<AuthResult> {
     const normalized = normalizeEmail(email);
     this.assertPassword(password);
-    // Equalize timing so account existence cannot be measured by response time.
     const existing = await this.findByEmail(normalized);
     if (!existing) await verifyPassword(password, DUMMY_HASH);
     if (existing) {
@@ -107,21 +103,15 @@ export class AuthService {
     }
   }
 
-  /** Move everything created as a guest into the real account (cache + Postgres). */
   async claimGuest(guestId: string, userId: string): Promise<void> {
     if (!guestId || !userId || guestId === userId) return;
-    // Never trust a raw cookie value: it must be a live guest session.
     if (!(await this.validateGuest(guestId))) return;
 
-    // AgentService.get prioriza Postgres: sin este UPDATE el usuario recibe
-    // 403 en todas sus lecciones tras registrarse. En modo memoria el store
-    // no está listo y simplemente no hace nada.
     let migrated: Array<{ id: string; sessionId: string; worldId: string }> = [];
     if (this.store?.enabled) {
       try {
         migrated = await this.store.claimOwner(guestId, userId);
       } catch (cause) {
-        // Un fallo de base de datos no debe impedir el registro/login.
         console.error("[junxef] claimGuest: no se pudo migrar en Postgres", cause);
       }
     }
@@ -131,8 +121,6 @@ export class AuthService {
     const ids = await this.readIds(key);
     const userIds = await this.readIds(userKey);
 
-    // El invitado usa su guestId como sessionId; el registro deja esa misma
-    // identidad en session_id (Postgres) y en el índice session-world:*.
     const guestWorld = await this.cache.get(`session-world:${guestId}`);
     if (guestWorld) await this.cache.set(`session-world:${userId}`, guestWorld, HISTORY_TTL_SECONDS);
 
@@ -153,7 +141,6 @@ export class AuthService {
         const worldId = conversation.worldId ?? migrated.find((row) => row.id === id)?.worldId;
         if (worldId) await this.cache.set(`world-owner:${worldId}`, userId, HISTORY_TTL_SECONDS);
       } catch {
-        // skip malformed records
       }
     }
     for (const id of allIds) if (!userIds.includes(id)) userIds.push(id);
@@ -219,9 +206,6 @@ export class AuthService {
     const code = String(randomInt(100000, 1_000_000));
     const hash = this.hashResetCode(normalized, code);
 
-    // Contador por cuenta, además del límite por IP que aplica RateLimitGuard.
-    // No se devuelve error cuando se agota: la respuesta no debe revelar si la
-    // cuenta existe ni si el correo fue enviado.
     const attemptsKey = `reset-attempts:${normalized}`;
     const attempts = Number((await this.cache.get(attemptsKey)) ?? 0) + 1;
     await this.cache.set(attemptsKey, String(attempts), RESET_WINDOW_SECONDS);
@@ -230,9 +214,6 @@ export class AuthService {
 
     if (user && allowed) {
       await this.cache.set(`reset:${normalized}`, hash, 600);
-      // El envío no se espera: así el tiempo de respuesta no depende de SMTP
-      // ni de si la cuenta existe. Nunca se escribe una clave reset:* para un
-      // email inexistente (permitiría fijar el código de una cuenta futura).
       void this.mailer.sendPasswordReset(normalized, code).catch((cause: unknown) => {
         console.error("[junxef] no se pudo enviar el correo de reset", cause);
       });
@@ -240,8 +221,6 @@ export class AuthService {
       await this.cache.set(`reset-request:${normalized}`, hash, 600);
     }
 
-    // Never reveal whether the account exists. The code is only returned with
-    // an explicit opt-in; "SMTP not configured" must never imply dev mode.
     const dev = this.config.get<boolean>("auth.devResetCode") === true;
     return dev ? { devCode: code } : {};
   }

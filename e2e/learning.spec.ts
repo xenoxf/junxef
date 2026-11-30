@@ -7,7 +7,6 @@ test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   await expect(page.getByTestId("brand")).toHaveText("junxef");
   await expect(page.getByPlaceholder("¿Qué quieres aprender hoy?…")).toBeVisible();
 
-  // Sidebar collapses and reopens.
   await page.getByRole("button", { name: "Cerrar menú" }).click();
   await expect(page.getByTestId("open-sidebar")).toBeVisible();
   await page.getByRole("button", { name: "Abrir menú" }).click();
@@ -24,15 +23,12 @@ test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   );
   await expect(page.getByTestId("lesson-list").locator("button").first()).toBeVisible();
 
-  // The lesson is a real scene driven by one clock, with playback controls.
   await expect(page.getByTestId("lesson-player")).toBeVisible();
   expect(await page.getByTestId("canvas-stage").locator("svg [data-entity]").count()).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Pausar lección" }).click();
   await expect(page.getByRole("button", { name: "Reproducir lección" })).toBeVisible();
   await page.getByRole("button", { name: "Reproducir lección" }).click();
 
-  // Text explanation is driven by the narration clock, plus repeat, local
-  // voice and ChatGPT-style session actions.
   await expect(page.getByTestId("explanation-panel")).toBeVisible();
   await expect(page.getByTestId("explanation-segment").first()).toBeVisible();
   await page.getByRole("button", { name: "Repetir la explicación desde aquí" }).click();
@@ -44,12 +40,9 @@ test("sidebar plegable, invitado, lección y cuenta", async ({ page }) => {
   await page.getByRole("button", { name: "Archivar lección" }).first().click();
   await expect(page.getByTestId("lesson-list")).not.toContainText("Lección renombrada");
 
-  // Scene entities are selectable and can be sent back to the agent for explanation.
   await page.getByTestId("canvas-stage").locator("svg [data-entity]").first().click({ force: true });
   await expect(page.getByTestId("selection-bar")).toBeVisible();
   await expect(page.getByRole("button", { name: "Explicar" })).toBeVisible();
-  // Rename/archive toasts float above the selection bar; dispatch the click
-  // on the element so the test does not race their auto-dismiss animation.
   await page.getByTestId("selection-bar").locator('button[aria-label="Deseleccionar"]').evaluate((button) => (button as HTMLElement).click());
   await expect(page.getByTestId("selection-bar")).toHaveCount(0);
 

@@ -7,12 +7,6 @@ const STREAM_EVENT_TYPES = [
   "snapshot.request", "error", "done",
 ] as const;
 
-/**
- * Subscribes to the lesson's Server-Sent Events stream.
- * Deduplicates ids and treats terminal events as authoritative: EventSource
- * fires `error` when the server closes after `done`/`error`, which must not
- * replace the real agent error with a generic network message.
- */
 export function subscribeToEvents(
   conversationId: string,
   {

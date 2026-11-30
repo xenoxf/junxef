@@ -1,4 +1,3 @@
-/** Shared transport constants. Kept apart so services never import each other just for a string. */
 
 export const API_PREFIX = "/api/v1";
 

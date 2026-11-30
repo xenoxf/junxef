@@ -24,7 +24,6 @@ const toColor = (value: string | undefined, fallback = 0xffffff): number => {
   return token ? toColor(DESIGN_TOKENS[token as DesignTone]?.color, fallback) : fallback;
 };
 
-/** Muestrea cualquier path SVG con el parser nativo del navegador (curvas incluidas). */
 const sampleSvgPath = (d: string, steps = 240): Array<{ x: number; y: number }> => {
   if (typeof document === "undefined") return [];
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -115,7 +114,6 @@ interface Camera {
   rotation: number;
 }
 
-/** WebGL stage for particle-heavy or high-count scenes. */
 export class PixiStage implements Stage {
   readonly kind = "pixi" as const;
   private app: Application | null = null;
@@ -135,7 +133,6 @@ export class PixiStage implements Stage {
   private pan: { startX: number; startY: number; cameraX: number; cameraY: number } | null = null;
   private lastTap: { id: string; at: number } | null = null;
   private domEventsAttached = false;
-  /** SVG stage used when WebGL cannot start. Shares this stage's clock. */
   private fallback: SvgStage | null = null;
 
   constructor(clock?: PlaybackClock) {
@@ -146,7 +143,6 @@ export class PixiStage implements Stage {
     });
   }
 
-  /** Callers can show a small badge; the scene container never shows an error string. */
   get degraded(): boolean {
     return this.fallback !== null;
   }
@@ -204,12 +200,9 @@ export class PixiStage implements Stage {
     const app = new Application();
     await app.init({
       resizeTo: this.container,
-      // CSS colours are understood by Pixi's Color; keep it light like the SVG.
       background: sceneBackground(this.world?.viewport.background),
       antialias: true,
-      // Required so canvas.toDataURL() returns the rendered frame in capture().
       preserveDrawingBuffer: true,
-      // Canvas 2D cannot render this scene faithfully; fall back to SVG instead.
       preference: "webgl",
     });
     if (!this.container || this.fallback) {
@@ -248,8 +241,6 @@ export class PixiStage implements Stage {
     this.pan = null;
     this.scene.position.set(0, 0);
     this.scene.scale.set(1);
-    // Camera cues always rewrite rotation, but a world without cues (or a
-    // reused stage) must not inherit a stale rotation from the previous world.
     this.scene.rotation = 0;
     this.scene.pivot.set(0, 0);
     this.app.renderer.background.color = sceneBackground(world.viewport.background);
@@ -307,7 +298,6 @@ export class PixiStage implements Stage {
     this.select(previousSelection);
   }
 
-  /** Same key used by renderEntity() when registering parts. */
   private partTargetKey(ownerId: string, name: string | undefined): string | null {
     if (!name) return null;
     const direct = `${ownerId}::part:${name}`;
@@ -475,7 +465,6 @@ export class PixiStage implements Stage {
     if (keyframes.length === 0) return;
     const base = target.base[property];
     if (prefersReducedMotion()) {
-      // Reduced motion: no GSAP tween, apply the final pose immediately.
       const last = keyframes.at(-1)!;
       target.proxy[property] = last.value;
       this.apply(target);
@@ -598,7 +587,6 @@ export class PixiStage implements Stage {
     return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
   }
 
-  /** Pixi types the canvas as ICanvas; the DOM APIs we need are on HTMLCanvasElement. */
   private domCanvas(): HTMLCanvasElement | null {
     return (this.app?.canvas as HTMLCanvasElement | undefined) ?? null;
   }
@@ -634,7 +622,6 @@ export class PixiStage implements Stage {
   };
 
   private readonly onCanvasPointerDown = (event: PointerEvent): void => {
-    // Entity pointerdown is handled by Pixi first; don't start a camera pan.
     if (this.drag) return;
     this.select(null);
     if (!this.interaction?.onCamera) return;
@@ -746,8 +733,6 @@ export class PixiStage implements Stage {
       this.master?.kill();
       this.master = null;
       this.targets.clear();
-      // Do not destroy children here: app.destroy(true, { children: true })
-      // owns the stage graph. Calling both used to destroy them twice.
       this.detachDomEvents();
       const canvas = this.domCanvas();
       this.app?.destroy(true, { children: true });

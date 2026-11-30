@@ -5,7 +5,6 @@ import type { ApiErrorPayload } from "../types/client";
 
 const CSRF_COOKIE = "junxef_csrf";
 
-/** HTTP error with the status attached, so callers can react to 409/401. */
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
@@ -18,10 +17,6 @@ export const readCsrf = (): string => {
   return match?.[1] ?? "";
 };
 
-/**
- * Single entry point for every HTTP request: JSON headers, CSRF token for
- * mutations, credentialed fetch, logging and friendly error mapping.
- */
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   const headers = new Headers(init?.headers);
@@ -53,7 +48,6 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
         ? body.message.join(", ")
         : body.message ?? body.error;
     } catch {
-      // The body was not JSON; the status is still enough for a message.
     }
     const friendly = friendlyHttpMessage(response.status, bodyMessage);
     logError("api", `${method} ${path} → ${friendly}`);

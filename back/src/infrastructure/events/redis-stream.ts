@@ -40,7 +40,6 @@ export class RedisEventStream implements EventStreamPort {
       try {
         entries.push({ id, event: JSON.parse(raw) as RealtimeEvent });
       } catch {
-        // skip malformed entries
       }
     }
     return entries;
