@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toTranscript } from "../src/workspace/transcript";
+import { toTranscript } from "../src/services/transcriptService";
 import type { RealtimeEvent } from "@junxef/shared";
 
 const narration = (id: string, text: string, t: number): RealtimeEvent => ({

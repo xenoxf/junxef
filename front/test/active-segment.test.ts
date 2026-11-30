@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NarrationSegment } from "@junxef/shared";
-import { activeNarrationIndex } from "../src/narration/active-segment";
+import { activeNarrationIndex } from "../src/services/narration/activeSegment";
 
 const segment = (id: string, t: number, text: string, durationMs?: number): NarrationSegment =>
   ({ id, text, t, ...(durationMs === undefined ? {} : { durationMs }), status: "done" }) as NarrationSegment;

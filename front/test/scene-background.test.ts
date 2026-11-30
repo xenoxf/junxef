@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SCENE_BACKGROUND } from "@junxef/shared";
-import { sceneBackground } from "../src/scene/scene-background";
+import { sceneBackground } from "../src/services/scene/sceneBackground";
 
 describe("fondo claro de la escena", () => {
   it("reemplaza el fondo oscuro por el papel", () => {

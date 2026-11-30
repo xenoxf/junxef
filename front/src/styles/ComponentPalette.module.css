@@ -1,0 +1,8 @@
+.palette { display: grid; gap: 8px; padding: 12px; }
+.title { color: var(--ink-soft); font-size: 12px; font-weight: 500; }
+.items { display: grid; gap: 4px; }
+.items button {
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--raised); color: var(--ink); font-size: 13px; text-align: left;
+}
+.items button:hover { background: var(--hover); }

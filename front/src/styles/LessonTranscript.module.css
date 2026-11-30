@@ -1,0 +1,11 @@
+.list {
+  position: absolute; z-index: 5; right: 20px; top: 60px;
+  width: min(300px, calc(100% - 40px)); max-height: 34vh;
+  margin: 0; padding: 4px 10px; overflow-y: auto;
+  list-style: none; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--raised);
+  color: var(--ink-soft); font-size: 12px; line-height: 1.5;
+}
+.list li { display: flex; gap: 8px; padding: 6px 0; }
+.list li + li { border-top: 1px solid var(--line); }
+.time { flex: 0 0 auto; font-variant-numeric: tabular-nums; opacity: 0.6; }

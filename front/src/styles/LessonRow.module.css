@@ -1,0 +1,42 @@
+.row { position: relative; display: flex; align-items: center; }
+.row::before {
+  content: ""; position: absolute; left: 0; top: 9px; bottom: 9px;
+  width: 2px; border-radius: 2px; background: var(--accent); opacity: 0;
+  transition: opacity 140ms ease;
+}
+.active::before { opacity: 1; }
+
+.item {
+  flex: 1; min-width: 0;
+  display: grid; gap: 1px;
+  padding: 8px 10px 8px 12px;
+  border: none; border-radius: 9px;
+  background: transparent; color: var(--ink); text-align: left;
+}
+.item:hover { background: var(--hover); }
+.itemActive { background: var(--active); }
+.title {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; line-height: 18px;
+}
+.itemActive .title { font-weight: 600; }
+.preview {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-faint); font-size: 11.5px; line-height: 16px;
+}
+.itemActive .preview { color: var(--ink-soft); }
+
+.action {
+  flex: 0 0 26px; width: 26px; height: 28px;
+  display: grid; place-items: center;
+  border: none; border-radius: 6px;
+  background: transparent; color: var(--ink-soft); opacity: 0;
+}
+.row:hover .action,
+.row:focus-within .action { opacity: 1; }
+.action:hover { background: var(--active); color: var(--ink); }
+.danger:hover { color: #b3392f; }
+
+@media (hover: none) {
+  .action { opacity: 1; }
+}

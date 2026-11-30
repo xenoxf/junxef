@@ -1,0 +1,24 @@
+.tools { display: flex; align-items: center; gap: 6px; margin: 16px 0 0; }
+.searchField {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 10px;
+  border-radius: 8px;
+  background: var(--hover); color: var(--ink-faint);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.searchField:focus-within {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.search {
+  flex: 1; min-width: 0; height: 100%;
+  border: none; outline: none; background: transparent;
+  color: var(--ink); font-size: 13px;
+}
+.search:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.search::placeholder { color: var(--ink-faint); }

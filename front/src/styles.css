@@ -1,7 +1,0 @@
-/* Composition root. Order matters: tokens → base → features → motion. */
-@import "./styles/tokens.css";
-@import "./styles/base.css";
-@import "./styles/sidebar.css";
-@import "./styles/workspace.css";
-@import "./styles/auth.css";
-@import "./styles/motion.css";

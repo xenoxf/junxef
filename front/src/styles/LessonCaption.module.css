@@ -1,0 +1,16 @@
+.caption {
+  position: absolute; z-index: 6; left: 50%; bottom: 104px;
+  transform: translateX(-50%);
+  margin: 0; width: max-content; max-width: min(60ch, calc(100% - 48px));
+  padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--raised); color: var(--ink);
+  font-size: 14px; line-height: 1.55; text-align: center;
+  box-shadow: var(--shadow-float);
+  animation: caption-in 300ms var(--ease) both;
+}
+.wordActive {
+  color: var(--accent); background: var(--accent-soft);
+  border-radius: 3px; padding: 0 3px;
+  transition: background 80ms linear;
+}
+@media (max-width: 560px) { .caption { max-width: calc(100% - 24px); } }

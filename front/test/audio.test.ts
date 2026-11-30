@@ -6,7 +6,7 @@ import {
   speakWithBrowser,
   timingsFromBoundaries,
   wrapPcmInWav,
-} from "../src/narration/audio-scheduler";
+} from "../src/services/narration/audioScheduler";
 
 describe("karaoke word timings", () => {
   it("convierte los eventos onboundary de Web Speech en intervalos por palabra", () => {

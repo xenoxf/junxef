@@ -1,0 +1,16 @@
+.header {
+  position: absolute; z-index: 6; top: 14px; left: 24px; right: 104px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  pointer-events: none;
+}
+.statusPill {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--ink-faint); font-size: 11.5px;
+}
+.statusDot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-faint); }
+.running { color: var(--accent); }
+.running .statusDot { background: var(--accent); }
+
+@media (max-width: 900px) {
+  .header { left: 56px; right: 104px; }
+}

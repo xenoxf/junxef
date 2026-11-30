@@ -1,0 +1,16 @@
+.head {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 66px; flex: 0 0 66px; padding: 0 2px 0 4px;
+}
+.brand {
+  font-family: var(--font-mark);
+  font-size: 25px; font-weight: 400; letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.iconButton {
+  width: 32px; height: 32px; flex: 0 0 32px;
+  display: grid; place-items: center;
+  border: none; border-radius: 8px;
+  background: transparent; color: var(--ink-soft);
+}
+.iconButton:hover { background: var(--hover); color: var(--ink); }

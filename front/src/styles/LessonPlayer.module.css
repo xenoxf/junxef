@@ -1,0 +1,23 @@
+.player {
+  position: absolute; z-index: 6; left: 50%; bottom: 104px;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px;
+  width: min(440px, calc(100% - 48px));
+  padding: 5px 12px 5px 6px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+}
+.player:has(+ :global([data-testid="caption"])) { bottom: 152px; }
+.button {
+  width: 30px; height: 30px; flex: 0 0 30px;
+  display: grid; place-items: center;
+  border: none; border-radius: 50%;
+  background: transparent; color: var(--ink);
+}
+.button:hover { background: var(--hover); }
+.range { flex: 1; min-width: 0; height: 18px; accent-color: var(--accent); }
+.time {
+  flex: 0 0 auto; color: var(--ink-soft);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}

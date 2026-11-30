@@ -1,4 +1,4 @@
-import { ToastAction } from "../components/ui/toaster";
+import { ToastAction } from "../components/ui/Toaster";
 import { toast } from "../hooks/use-toast";
 
 interface NotifyErrorOptions {

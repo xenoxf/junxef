@@ -1,0 +1,22 @@
+.sidebar {
+  position: relative; z-index: 20;
+  width: 272px; flex: 0 0 272px;
+  display: flex; flex-direction: column; min-height: 0;
+  padding: 0 12px 12px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
+  transition: transform 320ms var(--ease), margin-right 320ms var(--ease);
+}
+
+:global(.app-shell.sidebar-closed) .sidebar {
+  transform: translateX(-100%);
+  margin-right: -272px;
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed; inset: 0 auto 0 0; height: 100%;
+    box-shadow: 12px 0 40px rgba(0, 0, 0, 0.12);
+  }
+  :global(.app-shell.sidebar-closed) .sidebar { margin-right: 0; }
+}

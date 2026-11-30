@@ -1,0 +1,17 @@
+.bar {
+  position: absolute; z-index: 6; left: 50%; top: 14px;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 200px); padding: 4px 5px 4px 12px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--raised); color: var(--ink);
+  font-size: 12px; box-shadow: var(--shadow-float);
+}
+.bar button {
+  width: 26px; height: 26px; display: grid; place-items: center;
+  border: none; border-radius: 50%;
+  background: transparent; color: var(--ink-soft);
+}
+.bar button:first-of-type { color: var(--accent); }
+.bar button:hover { background: var(--hover); color: var(--ink); }
+@media (max-width: 900px) { .bar { max-width: calc(100% - 180px); } }

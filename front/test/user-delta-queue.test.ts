@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { World } from "@junxef/shared";
-import { UserDeltaQueue } from "../src/api/user-delta-queue";
+import { UserDeltaQueue } from "../src/services/userDeltaService";
 import { useAppStore } from "../src/store/useAppStore";
 
 const worldAt = (revision: number) =>

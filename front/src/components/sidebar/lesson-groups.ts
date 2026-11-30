@@ -1,4 +1,4 @@
-import type { Conversation } from "../../api/client";
+import type { Conversation } from "../../types/conversation";
 
 export type LessonGroupLabel = "Hoy" | "Ayer" | "Esta semana" | "Anteriores";
 

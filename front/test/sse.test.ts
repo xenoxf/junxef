@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NarrationSocket, subscribeToEvents } from "../src/api/client";
+import { subscribeToEvents } from "../src/services/streamService";
+import { NarrationSocket } from "../src/services/narrationSocketService";
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -83,7 +84,7 @@ describe("subscribeToEvents", () => {
   it("no sustituye el error del agente por un error de red al cerrarse el stream", () => {
     const onEvent = vi.fn();
     const onError = vi.fn();
-    subscribeToEvents("conv-1", onEvent, onError);
+    subscribeToEvents("conv-1", { onEvent, onError });
     const source = FakeEventSource.latest();
 
     source.emit("error", {
@@ -103,7 +104,7 @@ describe("subscribeToEvents", () => {
   it("informa de un corte real una sola vez hasta que se reconecta", () => {
     const onOpen = vi.fn();
     const onError = vi.fn();
-    subscribeToEvents("conv-1", vi.fn(), onError, undefined, onOpen);
+    subscribeToEvents("conv-1", { onEvent: vi.fn(), onError, onOpen });
     const source = FakeEventSource.latest();
 
     source.onerror?.(new Event("error"));
@@ -120,7 +121,7 @@ describe("subscribeToEvents", () => {
   it("cierra el stream tras un done sin notificar un error de red", () => {
     const onEvent = vi.fn();
     const onError = vi.fn();
-    subscribeToEvents("conv-1", onEvent, onError);
+    subscribeToEvents("conv-1", { onEvent, onError });
     const source = FakeEventSource.latest();
 
     source.emit("done", { type: "done", runId: "run-1", revision: 2 }, "7");

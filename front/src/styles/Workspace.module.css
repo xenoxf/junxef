@@ -1,0 +1,20 @@
+.workspace { position: relative; flex: 1; min-width: 0; background: var(--paper); }
+.canvas {
+  position: absolute; inset: 60px 16px 92px;
+  border: 0; border-radius: 14px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.stage { position: absolute; inset: 0; }
+.stage svg { display: block; }
+.stage[data-scene-enter="true"] svg { animation: scene-in 400ms var(--ease) both; }
+.stage g[data-selected="true"] { filter: drop-shadow(0 0 5px var(--accent)); }
+.loading {
+  position: absolute; z-index: 4; left: 50%; top: 44%;
+  transform: translate(-50%, -50%); margin: 0;
+  color: var(--ink-faint); font-size: 13px; letter-spacing: 0.01em;
+}
+
+@media (max-width: 900px) {
+  .canvas { inset: 60px 12px 92px; border-radius: 12px; }
+}

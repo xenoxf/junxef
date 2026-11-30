@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groupLessons } from "../src/components/sidebar/lesson-groups";
-import type { Conversation } from "../src/api/client";
+import type { Conversation } from "../src/types/conversation";
 
 const now = new Date(2026, 10, 29, 15, 0);
 

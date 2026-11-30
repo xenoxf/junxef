@@ -1,0 +1,144 @@
+/* Global layer: design tokens, reset, shell utilities and third-party hooks.
+   Component styling lives next to each component in its *.module.css file. */
+
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme inline {
+  --color-background: var(--paper);
+  --color-foreground: var(--ink);
+  --color-card: var(--raised);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--raised);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-on);
+  --color-secondary: var(--hover);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--sidebar);
+  --color-muted-foreground: var(--ink-soft);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-on);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--accent);
+  --font-sans: var(--font-ui);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --paper: #ffffff;
+  --sidebar: #f6f7f5;
+  --raised: #ffffff;
+  --hover: #eceeea;
+  --active: #e2e6e0;
+  --line: #e3e6e1;
+  --line-strong: #d3d8d1;
+
+  /* Type */
+  --ink: #1d211f;
+  --ink-soft: #5c635e;
+  --ink-faint: #949c95;
+
+  /* The single accent: a muted chalkboard mineral, never a bright signal. */
+  --accent: #2f6b5f;
+  --accent-hover: #245349;
+  --accent-soft: rgba(47, 107, 95, 0.1);
+  --accent-on: #ffffff;
+
+  /* Elevation and overlays */
+  --shadow-composer: 0 2px 6px rgba(29, 33, 31, 0.04), 0 12px 30px rgba(29, 33, 31, 0.06);
+  --shadow-float: 0 2px 10px rgba(29, 33, 31, 0.06);
+  --shadow-dialog: 0 24px 60px rgba(18, 24, 21, 0.18);
+  --scrim: rgba(18, 24, 21, 0.38);
+
+  /* One humanist face for the interface, one bookish serif for the two
+     moments that carry voice: the wordmark and the opening question. */
+  --font-ui: "Inter", "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  --font-mark: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* shadcn/ui primitives */
+  --danger: #b42318;
+  --danger-on: #ffffff;
+  --radius: 12px;
+}
+
+/* Reset and base typography. No decoration lives here. */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+@media (pointer: fine) { html { overscroll-behavior: none; } }
+button, input { font: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button {
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+button:disabled { cursor: default; opacity: 0.4; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+::selection { background: var(--accent-soft); color: var(--ink); }
+
+/* Global accessibility utilities. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.skip-link {
+  position: fixed; top: -60px; left: 16px; z-index: 60;
+  padding: 10px 16px; border-radius: 8px;
+  background: var(--ink); color: var(--paper); font-size: 13px;
+}
+.skip-link:focus { top: 12px; }
+
+/* App shell and drawer scrim are global because sibling components need them. */
+.app-shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
+.drawer-scrim { display: none; }
+@media (max-width: 900px) {
+  .drawer-scrim {
+    display: block; position: fixed; inset: 0; z-index: 19;
+    background: var(--scrim); animation: fade-in 180ms ease both;
+  }
+}
+
+/* Motion: a few named moments, never a per-section entrance. */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes caption-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes scene-in { from { opacity: 0; transform: scale(0.99); } to { opacity: 1; transform: none; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(-8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* shadcn/ui toast hooks (rendered through Radix data attributes). */
+@layer components {
+  [data-slot="toast"] button[class*="border"] { border-style: solid; }
+  [data-slot="toast"][data-state="open"] { animation: toast-in 220ms var(--ease); }
+  [data-slot="toast"][data-state="closed"] { animation: toast-out 160ms ease-in forwards; }
+}

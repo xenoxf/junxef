@@ -1,0 +1,30 @@
+.foot {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  border-top: 1px solid var(--line); padding-top: 12px;
+}
+.accountRow { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+.avatar {
+  width: 28px; height: 28px; flex: 0 0 28px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  font-family: var(--font-mark); font-size: 14px; line-height: 1;
+}
+.name {
+  min-width: 0; color: var(--ink);
+  font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.logout { margin-left: auto; }
+.iconButton {
+  width: 32px; height: 32px; flex: 0 0 32px;
+  display: grid; place-items: center;
+  border: none; border-radius: 8px;
+  background: transparent; color: var(--ink-soft);
+}
+.iconButton:hover { background: var(--hover); color: var(--ink); }
+.ghost {
+  min-height: 32px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--ink);
+  font-size: 12.5px; font-weight: 500; text-align: left;
+}
+.ghost:hover { background: var(--hover); border-color: var(--line-strong); }

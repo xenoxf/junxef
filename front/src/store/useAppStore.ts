@@ -1,9 +1,10 @@
 import { create } from "zustand";
 import type { RealtimeEvent, World } from "@junxef/shared";
-import type { Conversation, User } from "../api/client";
+import type { AuthMode, User } from "../types/auth";
+import type { Conversation } from "../types/conversation";
+import type { RunStatus } from "../types/app";
 
-export type RunStatus = "idle" | "starting" | "running" | "done" | "error";
-export type AuthMode = "login" | "register" | "reset";
+export type { AuthMode, RunStatus };
 
 interface AppState {
   user: User | null;

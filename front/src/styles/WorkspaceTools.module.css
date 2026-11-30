@@ -1,0 +1,14 @@
+.floating {
+  position: absolute; z-index: 7; top: 12px;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border: none; border-radius: 8px;
+  background: transparent; color: var(--ink-soft);
+}
+.floating:hover { background: var(--hover); color: var(--ink); }
+.menu { left: 12px; }
+:global(.app-shell:not(.sidebar-closed)) .menu,
+:global(.app-shell:not(.sidebar-closed)) .sidebarOpen { display: none; }
+.tts { right: 56px; }
+.explanation { right: 12px; }
+.explanation[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }

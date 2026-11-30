@@ -1,0 +1,10 @@
+/* The one primary action: object-like, quiet, never a filled brand button. */
+.newLesson {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; height: 40px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--raised); color: var(--ink);
+  font-size: 13.5px; font-weight: 500; text-align: left;
+}
+.newLesson svg { color: var(--accent); }
+.newLesson:hover { border-color: var(--line-strong); background: var(--hover); }
