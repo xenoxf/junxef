@@ -31,15 +31,6 @@ export function Composer({
         onSubmit();
       }}
     >
-      <button
-        type="button"
-        className={styles.rate}
-        onClick={onCycleRate}
-        aria-label={`Velocidad ${rate}×, cambiar`}
-        title={`Velocidad ${rate}× · cambiar`}
-      >
-        <SpeedIcon size={17} />
-      </button>
       <label className="sr-only" htmlFor="lesson-input">Mensaje</label>
       <input
         id="lesson-input"
