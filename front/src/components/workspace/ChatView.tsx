@@ -25,11 +25,7 @@ export function ChatView({ messages, busy, onOpenLesson }: ChatViewProps) {
       <div className={styles.list} ref={listRef}>
         {messages.length === 0 && !busy && (
           <section className={styles.empty} aria-labelledby="chat-empty-title">
-            <h2 id="chat-empty-title" className={styles.emptyTitle}>Habla con el profesor</h2>
-            <p className={styles.emptyText}>
-              Pregunta lo que quieras en Markdown. Adjunta imágenes o archivos. Si pides que te expliquen
-              un tema, aparecerá una tarjeta para abrir la <strong>explicación animada</strong>.
-            </p>
+            <h2 id="chat-empty-title" className={styles.emptyTitle}>¿Qué quieres?</h2>
           </section>
         )}
 
@@ -39,7 +35,6 @@ export function ChatView({ messages, busy, onOpenLesson }: ChatViewProps) {
             className={message.role === "user" ? `${styles.message} ${styles.user}` : `${styles.message} ${styles.assistant}`}
             data-testid={`chat-message-${message.role}`}
           >
-            <div className={styles.role}>{message.role === "user" ? "Tú" : "Profesor"}</div>
             {message.role === "user" ? (
               <div className={styles.userBody}>
                 {message.markdown ? <p className={styles.userText}>{message.markdown}</p> : null}
@@ -62,7 +57,6 @@ export function ChatView({ messages, busy, onOpenLesson }: ChatViewProps) {
 
         {busy && (
           <article className={`${styles.message} ${styles.assistant}`} data-testid="chat-message-loading">
-            <div className={styles.role}>Profesor</div>
             <div className={styles.typing} aria-label="Escribiendo">
               <span /><span /><span />
             </div>

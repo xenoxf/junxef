@@ -2,33 +2,123 @@
   position: absolute;
   z-index: 7;
   left: 50%;
-  bottom: 28px;
+  bottom: 24px;
   transform: translateX(-50%);
+  width: min(768px, calc(100% - 32px));
+}
+
+.shell {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  width: min(768px, calc(100% - 48px));
-  padding: 6px 8px 6px 12px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 22px;
   background: var(--raised);
   box-shadow: var(--shadow-composer);
   transition: box-shadow 180ms ease, border-color 180ms ease;
 }
 
-.empty {
-  bottom: 220px;
-}
-
-.composer:focus-within {
+.composer:focus-within .shell {
   border-color: var(--line-strong);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05), 0 14px 36px rgba(0, 0, 0, 0.08);
 }
 
-.rate {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 2px 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.chipError {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.chipImage {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.chipName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipRemove {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+
+.chipRemove:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  max-height: 200px;
+  padding: 7px 2px;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow-y: auto;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--ink-faint);
+}
+
+.menuWrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.menuButton {
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   border: none;
@@ -37,35 +127,46 @@
   color: var(--ink-soft);
 }
 
-.rate:hover {
+.menuButton:hover,
+.menuButton[aria-expanded="true"] {
   background: var(--hover);
   color: var(--ink);
 }
 
-.input {
-  flex: 1;
-  min-width: 0;
-  height: 38px;
+.menuPopup {
+  position: absolute;
+  bottom: 40px;
+  left: 0;
+  z-index: 100;
+  min-width: 176px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+
+.menuItem {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
   border: none;
-  outline: none;
+  border-radius: 8px;
   background: transparent;
+  color: var(--ink-soft);
+  font-size: 13px;
+  text-align: left;
+}
+
+.menuItem:hover {
+  background: var(--hover);
   color: var(--ink);
-  font-size: 15px;
-}
-
-.input:focus-visible {
-  outline: none;
-  border-radius: 6px;
-}
-
-.input::placeholder {
-  color: var(--ink-faint);
 }
 
 .send {
-  flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   border: none;
@@ -92,8 +193,17 @@
   animation: spin 700ms linear infinite;
 }
 
+.fileInput {
+  display: none;
+}
+
 @media (max-width: 560px) {
   .composer {
-    width: calc(100% - 24px);
+    bottom: 16px;
+    width: calc(100% - 20px);
+  }
+
+  .shell {
+    border-radius: 18px;
   }
 }

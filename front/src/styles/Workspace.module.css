@@ -5,6 +5,7 @@
   background: var(--paper);
   overflow: hidden;
 }
+.canvasHidden { visibility: hidden; pointer-events: none; }
 .stage { position: absolute; inset: 0; }
 .stage svg { display: block; }
 .stage[data-scene-enter="true"] svg { animation: scene-in 400ms var(--ease) both; }

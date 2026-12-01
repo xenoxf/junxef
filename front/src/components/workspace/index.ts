@@ -1,3 +1,5 @@
+export { AnimatedExplanationCard } from "./AnimatedExplanationCard";
+export { ChatView } from "./ChatView";
 export { Composer } from "./Composer";
 export { EmptyState } from "./EmptyState";
 export { ExplanationPanel } from "./ExplanationPanel";

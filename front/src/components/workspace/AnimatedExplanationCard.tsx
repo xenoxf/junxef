@@ -28,7 +28,6 @@ export function AnimatedExplanationCard({ lesson, onOpen }: AnimatedExplanationC
           Explicación animada
         </span>
         <span className={styles.title}>{lesson.title}</span>
-        <span className={styles.hint}>Toca para entrar en modo tablero</span>
       </span>
       <span className={styles.arrow} aria-hidden="true">→</span>
     </button>

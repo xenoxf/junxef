@@ -3,6 +3,7 @@ import { AuthModal } from "./components/auth/AuthModal";
 import { Sidebar } from "./components/sidebar";
 import { Toaster } from "./components/ui/Toaster";
 import {
+  ChatView,
   Composer,
   EmptyState,
   ExplanationPanel,
@@ -13,14 +14,17 @@ import {
 } from "./components/workspace";
 import { createAppBridge } from "./hooks/appBridge";
 import { useAppBoot } from "./hooks/useAppBoot";
+import { useChat } from "./hooks/useChat";
 import { useLessonActions } from "./hooks/useLessonActions";
 import { useLessonRun } from "./hooks/useLessonRun";
 import { useStage } from "./hooks/useStage";
+import { attachmentImageDataUrls, attachmentPromptText } from "./services/attachmentService";
 import { formatTime } from "./lib/format";
 import { isPiperWebEnabled, setPiperWebEnabled } from "./services/narration/piperWeb";
 import { log } from "./services/logService";
 import { toTranscript } from "./services/transcriptService";
 import { useAppStore } from "./store/useAppStore";
+import type { ChatAttachment, LessonRef } from "./types/chat";
 
 export function App() {
   const user = useAppStore((state) => state.user);
@@ -40,6 +44,7 @@ export function App() {
   const [piperEnabled, setPiperEnabled] = useState(isPiperWebEnabled);
   const [explanationOpen, setExplanationOpen] = useState(true);
   const [switchingLesson, setSwitchingLesson] = useState(false);
+  const [boardOpen, setBoardOpen] = useState(false);
 
   const stageHost = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -108,6 +113,30 @@ export function App() {
     logout: () => void actions.logout(),
   };
 
+  const chat = useChat({ ensureConversation: () => bridge.current.ensureConversation() });
+
+  const handleSubmit = (attachments: ChatAttachment[]) => {
+    const attachmentText = attachmentPromptText(attachments);
+    const fullText = [draft.trim(), attachmentText].filter(Boolean).join("\n\n").trim();
+    const imageDataUrls = attachmentImageDataUrls(attachments);
+    if (fullText.length === 0 && imageDataUrls.length === 0) return;
+    if (boardOpen && running) return;
+    const text = fullText.length > 0 ? fullText : "[Adjunto]";
+    setDraft("");
+    if (boardOpen) {
+      void run.launch(text);
+      return;
+    }
+    void chat.send(text, attachments, imageDataUrls);
+  };
+
+  const handleOpenLesson = (lesson: LessonRef) => {
+    setBoardOpen(true);
+    const state = useAppStore.getState();
+    if (state.status === "starting" || state.status === "running" || state.runId !== null) return;
+    void run.launch(lesson.query);
+  };
+
   useEffect(() => () => {
     bridge.current.clearDeltas();
     bridge.current.teardownRun();
@@ -115,6 +144,10 @@ export function App() {
   }, []);
 
   const handleStageKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      setBoardOpen(false);
+      return;
+    }
     if (!world) return;
     if (event.key === " " || event.key === "Enter") {
       event.preventDefault();
@@ -128,7 +161,6 @@ export function App() {
       stage.seek(event.key === "Home" ? 0 : stage.duration);
     }
   };
-
 
   const togglePiper = () => {
     const next = !piperEnabled;
@@ -159,9 +191,20 @@ export function App() {
         query={lessonQuery}
         user={user}
         guest={guest}
-        actions={actions.lessonActions}
+        actions={{
+          ...actions.lessonActions,
+          onOpen: (id) => {
+            chat.reset();
+            setBoardOpen(false);
+            actions.lessonActions.onOpen(id);
+          },
+        }}
         onClose={() => { log("ui", "cerrando sidebar"); setSidebarOpen(false); }}
-        onNewLesson={actions.startNewLesson}
+        onNewLesson={() => {
+          chat.reset();
+          setBoardOpen(false);
+          actions.startNewLesson();
+        }}
         onQueryChange={actions.changeQuery}
         onLogin={() => openAuth("login")}
         onLogout={() => void actions.logout()}
@@ -175,59 +218,68 @@ export function App() {
         running={running}
         piperEnabled={piperEnabled}
         explanationOpen={explanationOpen}
+        boardOpen={boardOpen}
         onStageKeyDown={handleStageKeyDown}
         onOpenSidebar={() => { log("ui", "abriendo sidebar"); setSidebarOpen(true); }}
         onTogglePiper={togglePiper}
         onToggleExplanation={() => setExplanationOpen((open) => !open)}
+        onExitBoard={() => setBoardOpen(false)}
       >
-        {!world && !switchingLesson && <EmptyState />}
-
-        {world && stage.duration > 0 && (
-          <LessonPlayer
-            playing={stage.playing}
-            playhead={stage.playhead}
-            duration={stage.duration}
-            onToggle={stage.togglePlay}
-            onRepeat={() => stage.repeatFromHere(world)}
-            onSeek={stage.seek}
-            timeLabel={formatTime}
-          />
+        {!boardOpen && (
+          <ChatView messages={chat.messages} busy={chat.busy} onOpenLesson={handleOpenLesson} />
         )}
 
-        <LessonCaption caption={caption} world={world} wordData={run.wordData} playhead={stage.playhead} />
+        {boardOpen && (
+          <>
+            {!world && !switchingLesson && <EmptyState />}
 
-        {world && !switchingLesson && explanationOpen && (
-          <ExplanationPanel
-            segments={world.narration}
-            liveEntries={transcript}
-            playhead={stage.playhead}
-            playing={stage.playing}
-            generating={running}
-            onSeek={stage.seek}
-            onClose={() => setExplanationOpen(false)}
-            timeLabel={formatTime}
-          />
-        )}
+            {world && stage.duration > 0 && (
+              <LessonPlayer
+                playing={stage.playing}
+                playhead={stage.playhead}
+                duration={stage.duration}
+                onToggle={stage.togglePlay}
+                onRepeat={() => stage.repeatFromHere(world)}
+                onSeek={stage.seek}
+                timeLabel={formatTime}
+              />
+            )}
 
-        {selectedEntity && (
-          <SelectionBar
-            label={selectedEntity.label}
-            onExplain={() => {
-              const entity = useAppStore.getState().world?.entities[selectedEntity.id];
-              const label = entity?.meta?.label ?? entity?.meta?.component ?? selectedEntity.id;
-              void run.launch(`Explícame este elemento de la escena: ${label}`);
-            }}
-            onClear={stage.clearSelection}
-          />
+            <LessonCaption caption={caption} world={world} wordData={run.wordData} playhead={stage.playhead} />
+
+            {world && !switchingLesson && explanationOpen && (
+              <ExplanationPanel
+                segments={world.narration}
+                liveEntries={transcript}
+                playhead={stage.playhead}
+                playing={stage.playing}
+                generating={running}
+                onSeek={stage.seek}
+                onClose={() => setExplanationOpen(false)}
+                timeLabel={formatTime}
+              />
+            )}
+
+            {selectedEntity && (
+              <SelectionBar
+                label={selectedEntity.label}
+                onExplain={() => {
+                  const entity = useAppStore.getState().world?.entities[selectedEntity.id];
+                  const label = entity?.meta?.label ?? entity?.meta?.component ?? selectedEntity.id;
+                  void run.launch(`Explícame este elemento de la escena: ${label}`);
+                }}
+                onClear={stage.clearSelection}
+              />
+            )}
+          </>
         )}
 
         <Composer
           draft={draft}
-          busy={run.busy}
-          running={running}
-          hasWorld={Boolean(world) || switchingLesson}
+          busy={chat.busy || (boardOpen && run.busy)}
+          running={boardOpen ? running : false}
           onDraftChange={setDraft}
-          onSubmit={() => void run.launch(draft)}
+          onSubmit={handleSubmit}
         />
       </Workspace>
 
