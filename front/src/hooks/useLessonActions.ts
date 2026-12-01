@@ -48,9 +48,12 @@ export function useLessonActions({
     const conversation = await conversationService.create();
     log("conversación", `creada ${conversation.id}`);
     const current = useAppStore.getState().conversations;
-    useAppStore.getState().setConversations(
-      current.some((item) => item.id === conversation.id) ? current : [conversation, ...current],
-    );
+    const isGuest = useAppStore.getState().guest;
+    if (!isGuest) {
+      useAppStore.getState().setConversations(
+        current.some((item) => item.id === conversation.id) ? current : [conversation, ...current],
+      );
+    }
     useAppStore.getState().setConversation(conversation.id);
     return conversation.id;
   };
