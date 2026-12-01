@@ -1,4 +1,4 @@
-import { CaptionIcon, HeadphonesIcon, MenuIcon, VolumeIcon } from "../ui/icons";
+import { CaptionIcon, HeadphonesIcon, VolumeIcon } from "../ui/icons";
 import styles from "../../styles/WorkspaceTools.module.css";
 import { PanelLeft } from "lucide-react";
 

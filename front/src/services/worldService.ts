@@ -5,7 +5,11 @@ import type { ApplyDeltaResult, SnapshotUpload } from "../types/world";
 
 export async function getWorld(conversationId: string): Promise<World | null> {
   const data = await conversationService.get(conversationId);
-  return data.world;
+  const world = data.world;
+  if (!world || world.revision === 0) {
+    return null;
+  }
+  return world;
 }
 
 export const worldService = {

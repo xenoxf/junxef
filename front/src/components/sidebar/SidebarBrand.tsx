@@ -1,4 +1,4 @@
-import { PanelLeft, Search, X } from "lucide-react";
+import { PanelLeft } from "lucide-react";
 import styles from "../../styles/SidebarBrand.module.css";
 
 interface SidebarBrandProps {
