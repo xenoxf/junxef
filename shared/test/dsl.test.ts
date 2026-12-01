@@ -4,15 +4,32 @@ import {
   COMPONENT_NAMES,
   ComponentNameSchema,
   DEFAULT_TRANSFORM,
+  LUCIDE_ICON_NAMES,
+  LUCIDE_LICENSE,
+  LUCIDE_SOURCE,
   RealtimeEventSchema,
   TOOL_NAMES,
   WorldDeltaSchema,
+  isLucideIconName,
+  lucideIconPath,
   parseToolArgs,
 } from "../src/index.js";
 
 describe("shared DSL", () => {
   it("keeps the component catalog in sync with the component enum", () => {
     expect(COMPONENT_NAMES.sort()).toEqual([...ComponentNameSchema.options].sort());
+  });
+
+  it("ships the curated Lucide icon set with source metadata", () => {
+    expect(LUCIDE_ICON_NAMES.length).toBeGreaterThan(80);
+    expect(new Set(LUCIDE_ICON_NAMES).size).toBe(LUCIDE_ICON_NAMES.length);
+    expect(LUCIDE_SOURCE).toBe("https://lucide.dev");
+    expect(LUCIDE_LICENSE).toBe("ISC");
+    for (const name of LUCIDE_ICON_NAMES) {
+      expect(lucideIconPath(name), name).toMatch(/^[Mm]/);
+      expect(isLucideIconName(name), name).toBe(true);
+    }
+    expect(isLucideIconName("not-an-icon")).toBe(false);
   });
 
   it("exposes a complete, unique tool catalog without the automatic commit stub", () => {
@@ -33,7 +50,7 @@ describe("shared DSL", () => {
       return JSON.parse(literal) as Record<string, unknown>;
     };
 
-    expect(COMPONENT_CATALOG).toHaveLength(27);
+    expect(COMPONENT_CATALOG).toHaveLength(28);
     for (const spec of COMPONENT_CATALOG) {
       const args = exampleArgs(spec.example);
       const parsed = parseToolArgs("component.create", args);

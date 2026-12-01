@@ -1,6 +1,7 @@
 import { Application, Container, FederatedPointerEvent, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
 import gsap from "gsap";
 import {
+  APP_THEME,
   DESIGN_TOKENS,
   worldDurationMs,
   type Animation,
@@ -24,7 +25,12 @@ const toColor = (value: string | undefined, fallback = 0xffffff): number => {
   return token ? toColor(DESIGN_TOKENS[token as DesignTone]?.color, fallback) : fallback;
 };
 
-const sampleSvgPath = (d: string, steps = 240): Array<{ x: number; y: number }> => {
+interface SampledPath {
+  points: Array<{ x: number; y: number }>;
+  closed: boolean;
+}
+
+const sampleSvgPath = (d: string, steps = 240): SampledPath[] => {
   if (typeof document === "undefined") return [];
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", d);
@@ -32,10 +38,28 @@ const sampleSvgPath = (d: string, steps = 240): Array<{ x: number; y: number }> 
     const length = path.getTotalLength();
     if (!Number.isFinite(length) || length <= 0) return [];
     const count = Math.min(600, Math.max(8, Math.round(steps)));
-    return Array.from({ length: count + 1 }, (_, index) => {
+    const points = Array.from({ length: count + 1 }, (_, index) => {
       const point = path.getPointAtLength((length * index) / count);
       return { x: point.x, y: point.y };
     });
+    const gap = Math.max(6, (length / count) * 3);
+    const runs: Array<Array<{ x: number; y: number }>> = [];
+    for (const point of points) {
+      const current = runs.at(-1);
+      const previous = current?.at(-1);
+      if (!current || !previous || Math.hypot(point.x - previous.x, point.y - previous.y) > gap) {
+        runs.push([point]);
+      } else {
+        current.push(point);
+      }
+    }
+    return runs
+      .filter((run) => run.length >= 2)
+      .map((run) => {
+        const first = run[0]!;
+        const last = run.at(-1)!;
+        return { points: run, closed: Math.hypot(last.x - first.x, last.y - first.y) <= gap };
+      });
   } catch {
     return [];
   }
@@ -54,7 +78,7 @@ const attachImage = (node: Container, source: string, width: number, height: num
   };
   image.onerror = () => {
     if (node.destroyed) return;
-    const box = new Graphics().rect(0, 0, width, height).fill({ color: 0x334155, alpha: 0.4 });
+    const box = new Graphics().rect(0, 0, width, height).fill({ color: toColor(APP_THEME.line), alpha: 0.4 });
     node.addChild(box);
   };
   image.src = source;
@@ -62,9 +86,12 @@ const attachImage = (node: Container, source: string, width: number, height: num
 
 const colorOf = (entity: Entity): string => {
   if (entity.style.stroke) return entity.style.stroke;
-  if (entity.style.tone) return DESIGN_TOKENS[entity.style.tone as DesignTone]?.color ?? "#38bdf8";
-  return "#38bdf8";
+  if (entity.style.tone) return DESIGN_TOKENS[entity.style.tone as DesignTone]?.color ?? DESIGN_TOKENS.primary.color;
+  return DESIGN_TOKENS.primary.color;
 };
+
+const isNoPaint = (value: string | undefined): boolean =>
+  value === undefined || value === "none" || value === "transparent" || value === "";
 
 interface Target {
   node: Container;
@@ -361,30 +388,37 @@ export class PixiStage implements Stage {
   private draw(entity: Entity, node: Container): void {
     const geometry = entity.geometry;
     if (!geometry) return;
-    const stroke = toColor(colorOf(entity));
-    const fill = toColor(entity.style.fill, geometry.type === "text" ? stroke : 0x1e293b);
+    const strokeSource = entity.style.stroke ?? colorOf(entity);
+    const stroke = isNoPaint(strokeSource) ? null : toColor(strokeSource);
+    const fillSource = entity.style.fill;
+    const fill = fillSource === undefined
+      ? geometry.type === "text"
+        ? stroke
+        : 0x1e293b
+      : isNoPaint(fillSource)
+        ? null
+        : toColor(fillSource);
     const width = entity.style.strokeWidth ?? 2;
     const graphics = new Graphics();
     switch (geometry.type) {
       case "rect":
-        graphics
-          .rect(
-            -geometry.w * (entity.transform.anchorX ?? 0),
-            -geometry.h * (entity.transform.anchorY ?? 0),
-            geometry.w,
-            geometry.h,
-          )
-          .fill(fill)
-          .stroke({ width, color: stroke });
+        graphics.rect(
+          -geometry.w * (entity.transform.anchorX ?? 0),
+          -geometry.h * (entity.transform.anchorY ?? 0),
+          geometry.w,
+          geometry.h,
+        );
+        if (fill !== null) graphics.fill(fill);
+        if (stroke !== null) graphics.stroke({ width, color: stroke, cap: "round", join: "round" });
         break;
       case "ellipse":
-        graphics.ellipse(0, 0, geometry.rx, geometry.ry).fill(fill).stroke({ width, color: stroke });
+        graphics.ellipse(0, 0, geometry.rx, geometry.ry);
+        if (fill !== null) graphics.fill(fill);
+        if (stroke !== null) graphics.stroke({ width, color: stroke, cap: "round", join: "round" });
         break;
       case "line":
-        graphics
-          .moveTo(geometry.from.x, geometry.from.y)
-          .lineTo(geometry.to.x, geometry.to.y)
-          .stroke({ width, color: stroke });
+        graphics.moveTo(geometry.from.x, geometry.from.y).lineTo(geometry.to.x, geometry.to.y);
+        if (stroke !== null) graphics.stroke({ width, color: stroke, cap: "round" });
         break;
       case "polyline": {
         const [first, ...rest] = geometry.points;
@@ -392,29 +426,33 @@ export class PixiStage implements Stage {
           graphics.moveTo(first.x, first.y);
           for (const point of rest) graphics.lineTo(point.x, point.y);
           if (geometry.closed) graphics.closePath();
-          graphics.fill(geometry.closed ? fill : { color: 0x000000, alpha: 0 });
-          graphics.stroke({ width, color: stroke });
+          if (geometry.closed && fill !== null) graphics.fill(fill);
+          if (stroke !== null) graphics.stroke({ width, color: stroke, cap: "round", join: "round" });
         }
         break;
       }
       case "path": {
-        const points = sampleSvgPath(geometry.d);
-        if (points.length >= 2) {
-          graphics.moveTo(points[0]!.x, points[0]!.y);
-          for (const point of points.slice(1)) graphics.lineTo(point.x, point.y);
-          if (/Z/i.test(geometry.d)) graphics.closePath();
-          if (entity.style.fill) graphics.fill(toColor(entity.style.fill));
-          graphics.stroke({ width, color: stroke });
-        } else {
+        const sampled = sampleSvgPath(geometry.d).filter((path) => path.points.length >= 2);
+        if (sampled.length > 0) {
+          for (const path of sampled) {
+            graphics.moveTo(path.points[0]!.x, path.points[0]!.y);
+            for (const point of path.points.slice(1)) graphics.lineTo(point.x, point.y);
+            if (path.closed) graphics.closePath();
+          }
+          if (entity.style.fill && fill !== null) graphics.fill(fill);
+          if (stroke !== null) graphics.stroke({ width, color: stroke, cap: "round", join: "round" });
+        } else if (stroke !== null) {
           graphics.circle(0, 0, 6).fill(stroke);
         }
         break;
       }
       case "particle": {
         const count = Math.min(geometry.count, 200);
-        for (let i = 0; i < count; i++) {
-          const angle = (i / count) * Math.PI * 2;
-          graphics.circle(Math.cos(angle) * geometry.spread, Math.sin(angle) * geometry.spread, 2).fill(stroke);
+        if (stroke !== null) {
+          for (let i = 0; i < count; i++) {
+            const angle = (i / count) * Math.PI * 2;
+            graphics.circle(Math.cos(angle) * geometry.spread, Math.sin(angle) * geometry.spread, 2).fill(stroke);
+          }
         }
         break;
       }
@@ -423,7 +461,7 @@ export class PixiStage implements Stage {
         const label = new Text({
           text: geometry.text,
           style: {
-            fill: toColor(entity.style.fill, stroke),
+            fill: fill ?? stroke ?? 0,
             fontSize: geometry.fontSize,
             fontFamily: geometry.fontFamily ?? "system-ui, sans-serif",
             align,
@@ -439,9 +477,8 @@ export class PixiStage implements Stage {
       case "svg": {
         const clean = sanitizeSvgMarkup(geometry.markup);
         if (!clean) return;
-        const encoded = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(clean)))}`;
-        attachImage(node, encoded, 160, 100);
-        return;
+        graphics.svg(clean);
+        break;
       }
     }
     node.addChild(graphics);

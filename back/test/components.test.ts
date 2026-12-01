@@ -17,7 +17,7 @@ describe("component registry", () => {
 
   it("describes only the parts the registry actually builds", () => {
     const spec = registry.describe("speechBubble");
-    expect(spec.parts).toEqual(["tail", "text"]);
+    expect(spec.parts).toEqual(["tail", "icon", "text"]);
     for (const declared of COMPONENT_CATALOG) {
       const entity = registry.instantiate(
         declared.name as ComponentName,
@@ -55,7 +55,7 @@ describe("component registry", () => {
     const entity = registry.instantiate("legend", asProps({ items }), { x: 0, y: 0 }, "legend1");
     expect(entity.geometry?.type).toBe("rect");
     expect(Object.keys(entity.parts ?? {})).toEqual([
-      "item0", "item0Label", "item1", "item1Label",
+      "icon", "item0", "item0Label", "item1", "item1Label",
     ]);
     expect(entity.parts?.item0?.geometry).toMatchObject({ type: "rect" });
     expect(entity.parts?.item0Label?.geometry).toMatchObject({ type: "text", text: "electrón" });
@@ -97,6 +97,36 @@ describe("component registry", () => {
     expect(entity.geometry?.type).toBe("path");
     expect(entity.parts?.head?.geometry?.type).toBe("path");
     expect(entity.parts?.label?.geometry?.type).toBe("text");
+  });
+
+  it("renders a standalone Lucide icon as an svg part", () => {
+    const entity = registry.instantiate(
+      "icon",
+      asProps({ name: "lightbulb", size: 48, tone: "accent" }),
+      { x: 0, y: 0 },
+      "icon1",
+    );
+    expect(entity.parts?.glyph?.geometry?.type).toBe("svg");
+    expect(entity.parts?.glyph?.geometry).toMatchObject({
+      markup: expect.stringContaining("M15 14c.2-1"),
+    });
+    expect(entity.parts?.glyph?.transform.scaleX).toBe(2);
+    expect(entity.parts?.glyph?.transform.scaleY).toBe(2);
+  });
+
+  it("uses a Lucide glyph instead of text for a badge", () => {
+    const entity = registry.instantiate(
+      "badge",
+      asProps({ text: "2", icon: "check", tone: "accent" }),
+      { x: 0, y: 0 },
+      "badge2",
+    );
+    expect(entity.parts?.label?.geometry?.type).toBe("svg");
+  });
+
+  it("rejects an unknown icon name", () => {
+    expect(() => registry.validateProps("icon", asProps({ name: "not-an-icon" }))).toThrow();
+    expect(() => registry.validateProps("stepCard", asProps({ number: 1, title: "Paso", icon: "nope" }))).toThrow();
   });
 
   it("can instantiate every catalog component", () => {

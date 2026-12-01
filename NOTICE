@@ -66,6 +66,11 @@ Las voces opcionales se descargan de rhasspy/piper-voices:
 --------------------
 
   * PixiJS (render opcional): https://pixijs.com/ — MIT.
+  * Lucide Icons (iconos de los componentes visuales): https://lucide.dev —
+    ISC. Los datos de trazado incluidos en `shared/src/lucide-icons.ts` se
+    generan con `scripts/generate-lucide-icons.mjs` a partir de
+    `lucide-react@1.83.0`; la licencia ISC exige conservar el aviso de copyright
+    de Lucide Icons and Contributors, incluido en el paquete npm.
   * mms-forced-align (decodificador CTC en TS):
     https://github.com/arham-sayyed/mms-forced-align — MIT (el código; los
     pesos que carga son CC BY-NC 4.0, ver sección 1).

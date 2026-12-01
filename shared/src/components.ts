@@ -34,14 +34,29 @@ export type DesignTone = z.infer<typeof DesignToneSchema>;
 export const EmphasisSchema = z.enum(["subtle", "normal", "strong"]);
 export type Emphasis = z.infer<typeof EmphasisSchema>;
 
+export const APP_THEME = {
+  paper: "#ffffff",
+  surface: "#f6f7f5",
+  raised: "#ffffff",
+  line: "#e3e6e1",
+  lineStrong: "#d3d8d1",
+  ink: "#1d211f",
+  inkSoft: "#5c635e",
+  inkFaint: "#949c95",
+  accent: "#2f6b5f",
+  accentStrong: "#245349",
+  accentSoft: "#e9f0ef",
+  danger: "#a84034",
+} as const;
+
 export const DESIGN_TOKENS: Record<DesignTone, { color: string; soft: string }> = {
-  neutral: { color: "#94a3b8", soft: "#334155" },
-  primary: { color: "#38bdf8", soft: "#0c4a6e" },
-  accent: { color: "#ffd166", soft: "#78350f" },
-  success: { color: "#4ade80", soft: "#14532d" },
-  warning: { color: "#fb923c", soft: "#7c2d12" },
-  danger: { color: "#f87171", soft: "#7f1d1d" },
-  info: { color: "#a78bfa", soft: "#3730a3" },
+  neutral: { color: APP_THEME.inkSoft, soft: APP_THEME.raised },
+  primary: { color: APP_THEME.accent, soft: APP_THEME.raised },
+  accent: { color: "#a5762f", soft: APP_THEME.raised },
+  success: { color: "#3f7c53", soft: APP_THEME.raised },
+  warning: { color: "#b26a33", soft: APP_THEME.raised },
+  danger: { color: APP_THEME.danger, soft: APP_THEME.raised },
+  info: { color: "#6b5b7a", soft: APP_THEME.raised },
 };
 
 export const ComponentNameSchema = z.enum([
@@ -72,6 +87,7 @@ export const ComponentNameSchema = z.enum([
   "titleCard",
   "progressTrack",
   "flowConnector",
+  "icon",
 ]);
 export type ComponentName = z.infer<typeof ComponentNameSchema>;
 
@@ -81,6 +97,7 @@ export const ComponentPropTypeSchema = z.enum([
   "boolean",
   "vec2",
   "tone",
+  "icon",
   "enum",
 ]);
 

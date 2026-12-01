@@ -1,16 +1,20 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import {
+  APP_THEME,
   COMPONENT_CATALOG,
   COMPONENT_NAMES,
   DEFAULT_TRANSFORM,
   DESIGN_TOKENS,
   DesignToneSchema,
+  isLucideIconName,
+  lucideIconPath,
   type ComponentName,
   type ComponentSpec,
   type DesignTone,
   type Entity,
   type Geometry,
   type JsonValue,
+  type LucideIconName,
   type VisualStyle,
 } from "@junxef/shared";
 
@@ -27,6 +31,10 @@ const str = (props: Props, key: string, fallback = ""): string => {
 const toneOf = (props: Props): DesignTone => {
   const parsed = DesignToneSchema.safeParse(props["tone"]);
   return parsed.success ? parsed.data : "primary";
+};
+const iconOf = (props: Props, fallback: LucideIconName): LucideIconName => {
+  const value = props["icon"];
+  return isLucideIconName(value) ? value : fallback;
 };
 const vec = (props: Props, key: string, x: number, y: number): { x: number; y: number } => {
   const value = props[key];
@@ -117,16 +125,70 @@ function part(
   style: VisualStyle,
   x = 0,
   y = 0,
+  scale = 1,
 ): Entity {
   return {
     id: `${parentId}.${name}`,
     kind: geometry.type === "text" ? "text" : geometry.type === "particle" ? "particle" : "shape",
     parentId,
     layer: "parts",
-    transform: { ...DEFAULT_TRANSFORM, x, y, anchorX: 0, anchorY: 0 },
+    transform: { ...DEFAULT_TRANSFORM, x, y, scaleX: scale, scaleY: scale, anchorX: 0, anchorY: 0 },
     style,
     geometry,
     meta: { role: name },
+  };
+}
+
+const iconMarkup = (icon: LucideIconName, color: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${lucideIconPath(icon)}"/></svg>`;
+
+function iconPart(
+  parentId: string,
+  name: string,
+  icon: LucideIconName,
+  color: string,
+  x: number,
+  y: number,
+  size: number,
+): Entity {
+  return part(
+    parentId,
+    name,
+    { type: "svg", markup: iconMarkup(icon, color) },
+    {},
+    x,
+    y,
+    size / 24,
+  );
+}
+
+function chipParts(
+  parentId: string,
+  icon: LucideIconName,
+  tone: DesignTone,
+  x: number,
+  y: number,
+  size: number,
+  iconSize: number,
+): { chip: Entity; icon: Entity } {
+  return {
+    chip: part(
+      parentId,
+      "chip",
+      { type: "rect", w: size, h: size, radius: size * 0.26 },
+      { fill: APP_THEME.surface, stroke: APP_THEME.line, strokeWidth: 1 },
+      x,
+      y,
+    ),
+    icon: iconPart(
+      parentId,
+      "icon",
+      icon,
+      DESIGN_TOKENS[tone].color,
+      x + (size - iconSize) / 2,
+      y + (size - iconSize) / 2,
+      iconSize,
+    ),
   };
 }
 
@@ -152,7 +214,7 @@ function build(
   switch (name) {
     case "speechBubble": {
       const text = str(props, "text", "…");
-      const width = Math.min(260, Math.max(120, text.length * 9 + 32));
+      const width = Math.min(280, Math.max(150, text.length * 9 + 58));
       const direction = str(props, "tail", "left");
       const tailPoints =
         direction === "left"
@@ -162,10 +224,11 @@ function build(
             : `M ${width / 2 - 12} ${h} L ${width / 2} ${h + 22} L ${width / 2 + 12} ${h} Z`;
       return {
         geometry: { type: "rect", w: width, h, radius: 16 },
-        style: toneStyle,
+        style: { fill: APP_THEME.raised, stroke: DESIGN_TOKENS[tone].color, strokeWidth: 1.5 },
         parts: {
-          tail: part(id, "tail", { type: "path", d: tailPoints }, { fill: DESIGN_TOKENS[tone].soft }),
-          text: part(id, "text", { type: "text", text, fontSize: 18, align: "center" }, textStyle, 16, h / 3),
+          tail: part(id, "tail", { type: "path", d: tailPoints }, { fill: APP_THEME.raised, stroke: DESIGN_TOKENS[tone].color, strokeWidth: 1.5 }),
+          icon: iconPart(id, "icon", iconOf(props, "quote"), DESIGN_TOKENS[tone].color, 16, 14, 16),
+          text: part(id, "text", { type: "text", text, fontSize: 17, align: "left" }, { fill: APP_THEME.ink }, 40, h / 3),
         },
       };
     }
@@ -202,15 +265,16 @@ function build(
     }
     case "calloutLabel": {
       const text = str(props, "text", "…");
-      const labelW = Math.min(220, Math.max(80, text.length * 8 + 20));
+      const labelW = Math.min(240, Math.max(110, text.length * 8 + 50));
       const tipX = target ? target.transform.x - at.x : labelW / 2 + 30;
       const tipY = target ? target.transform.y - at.y : 76;
       return {
-        geometry: { type: "rect", w: labelW, h: 36, radius: 8 },
-        style: toneStyle,
+        geometry: { type: "rect", w: labelW, h: 38, radius: 10 },
+        style: { fill: APP_THEME.raised, stroke: DESIGN_TOKENS[tone].color, strokeWidth: 1.5 },
         parts: {
-          line: part(id, "line", { type: "path", d: `M ${labelW / 2} 36 L ${tipX} ${tipY}` }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }),
-          text: part(id, "text", { type: "text", text, fontSize: 16 }, textStyle, 10, 10),
+          line: part(id, "line", { type: "path", d: `M ${labelW / 2} 38 L ${tipX} ${tipY}` }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }),
+          icon: iconPart(id, "icon", iconOf(props, "map-pin"), DESIGN_TOKENS[tone].color, 12, 11, 15),
+          text: part(id, "text", { type: "text", text, fontSize: 16 }, { fill: APP_THEME.ink }, 34, 11),
         },
       };
     }
@@ -218,37 +282,47 @@ function build(
       const title = str(props, "title", "Paso");
       const body = str(props, "text");
       return {
-        geometry: { type: "rect", w: 260, h: 90, radius: 12 },
-        style: toneStyle,
+        geometry: { type: "rect", w: 280, h: 92, radius: 14 },
+        style: { fill: APP_THEME.raised, stroke: APP_THEME.line, strokeWidth: 1 },
         parts: {
-          badge: part(id, "badge", { type: "ellipse", rx: 16, ry: 16 }, { fill: DESIGN_TOKENS[tone].color }, 14, 14),
-          title: part(id, "title", { type: "text", text: `${num(props, "number", 1)}. ${title}`, fontSize: 18 }, textStyle, 42, 14),
-          text: part(id, "text", { type: "text", text: body, fontSize: 14 }, { fill: "#e2e8f0" }, 42, 46),
+          ...chipParts(id, iconOf(props, "list-ordered"), tone, 16, 16, 40, 22),
+          title: part(id, "title", { type: "text", text: `${num(props, "number", 1)}. ${title}`, fontSize: 18 }, { fill: APP_THEME.ink }, 72, 16),
+          text: part(id, "text", { type: "text", text: body, fontSize: 14 }, { fill: APP_THEME.inkSoft }, 72, 46),
         },
       };
     }
     case "equationCard": {
       return {
-        geometry: { type: "rect", w: 340, h: 84, radius: 10 },
-        style: toneStyle,
+        geometry: { type: "rect", w: 360, h: 88, radius: 12 },
+        style: { fill: APP_THEME.raised, stroke: APP_THEME.line, strokeWidth: 1 },
         parts: {
-          equation: part(id, "equation", { type: "text", text: str(props, "equation", "…"), fontSize: 22 }, textStyle, 18, 16),
-          caption: part(id, "caption", { type: "text", text: str(props, "caption"), fontSize: 13 }, { fill: "#cbd5e1" }, 18, 54),
+          ...chipParts(id, iconOf(props, "sigma"), tone, 16, 24, 40, 22),
+          equation: part(id, "equation", { type: "text", text: str(props, "equation", "…"), fontSize: 22 }, { fill: DESIGN_TOKENS[tone].color }, 72, 16),
+          caption: part(id, "caption", { type: "text", text: str(props, "caption"), fontSize: 13 }, { fill: APP_THEME.inkSoft }, 72, 54),
         },
       };
     }
     case "functionPlot": {
-      const plotW = Math.max(200, num(props, "width", 480));
-      const plotH = Math.max(160, num(props, "height", 300));
-      const pad = 44;
+      const plotW = Math.max(220, num(props, "width", 480));
+      const plotH = Math.max(180, num(props, "height", 300));
+      const pad = 48;
+      const gridLines: string[] = [];
+      for (let index = 1; index < 4; index += 1) {
+        const x = pad + ((plotW - 2 * pad) * index) / 4;
+        const y = pad + ((plotH - 2 * pad) * index) / 4;
+        gridLines.push(`M ${x} ${pad} V ${plotH - pad}`);
+        gridLines.push(`M ${pad} ${y} H ${plotW - pad}`);
+      }
       return {
-        geometry: { type: "rect", w: plotW, h: plotH, radius: 8 },
-        style: { fill: "#0b1220", stroke: "#1e293b", strokeWidth: 1 },
+        geometry: { type: "rect", w: plotW, h: plotH, radius: 12 },
+        style: { fill: APP_THEME.raised, stroke: APP_THEME.line, strokeWidth: 1 },
         parts: {
-          xAxis: part(id, "xAxis", { type: "line", from: { x: pad, y: plotH - pad }, to: { x: plotW - pad, y: plotH - pad } }, { stroke: "#64748b", strokeWidth: 2 }),
-          yAxis: part(id, "yAxis", { type: "line", from: { x: pad, y: plotH - pad }, to: { x: pad, y: pad } }, { stroke: "#64748b", strokeWidth: 2 }),
+          grid: part(id, "grid", { type: "path", d: gridLines.join(" ") }, { stroke: APP_THEME.line, strokeWidth: 1, opacity: 0.8 }),
+          xAxis: part(id, "xAxis", { type: "line", from: { x: pad, y: plotH - pad }, to: { x: plotW - pad, y: plotH - pad } }, { stroke: APP_THEME.lineStrong, strokeWidth: 2 }),
+          yAxis: part(id, "yAxis", { type: "line", from: { x: pad, y: plotH - pad }, to: { x: pad, y: pad } }, { stroke: APP_THEME.lineStrong, strokeWidth: 2 }),
           curve: part(id, "curve", { type: "path", d: str(props, "d", "") }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 3, fill: "none" }),
-          label: part(id, "label", { type: "text", text: str(props, "expression", "f(x)"), fontSize: 14 }, textStyle, pad, 12),
+          icon: iconPart(id, "icon", iconOf(props, "chart-spline"), DESIGN_TOKENS[tone].color, pad, 14, 16),
+          label: part(id, "label", { type: "text", text: str(props, "expression", "f(x)"), fontSize: 14 }, { fill: APP_THEME.inkSoft }, pad + 24, 14),
         },
       };
     }
@@ -256,14 +330,15 @@ function build(
       const gap = 16;
       const panelW = Math.max(120, (w - gap) / 2);
       return {
-        geometry: { type: "rect", w, h, radius: 10 },
-        style: { fill: "#0f172a", stroke: "#334155", strokeWidth: 2 },
+        geometry: { type: "rect", w, h, radius: 14 },
+        style: { fill: APP_THEME.raised, stroke: APP_THEME.line, strokeWidth: 1 },
         parts: {
-          left: part(id, "left", { type: "rect", w: panelW, h: h - 20, radius: 8 }, { fill: "#1e293b" }, 10, 10),
-          right: part(id, "right", { type: "rect", w: panelW, h: h - 20, radius: 8 }, { fill: "#1e293b" }, panelW + gap, 10),
-          leftLabel: part(id, "leftLabel", { type: "text", text: str(props, "left", "A"), fontSize: 16 }, textStyle, 22, 18),
-          rightLabel: part(id, "rightLabel", { type: "text", text: str(props, "right", "B"), fontSize: 16 }, textStyle, panelW + gap + 12, 18),
-          divider: part(id, "divider", { type: "line", from: { x: w / 2, y: 0 }, to: { x: w / 2, y: h } }, { stroke: "#64748b", strokeWidth: 2 }),
+          left: part(id, "left", { type: "rect", w: panelW, h: h - 20, radius: 10 }, { fill: APP_THEME.surface }, 10, 10),
+          right: part(id, "right", { type: "rect", w: panelW, h: h - 20, radius: 10 }, { fill: APP_THEME.surface }, panelW + gap, 10),
+          leftLabel: part(id, "leftLabel", { type: "text", text: str(props, "left", "A"), fontSize: 16 }, { fill: APP_THEME.ink }, 22, 18),
+          rightLabel: part(id, "rightLabel", { type: "text", text: str(props, "right", "B"), fontSize: 16 }, { fill: APP_THEME.ink }, panelW + gap + 12, 18),
+          divider: part(id, "divider", { type: "line", from: { x: w / 2, y: 0 }, to: { x: w / 2, y: h } }, { stroke: APP_THEME.line, strokeWidth: 1.5 }),
+          icon: iconPart(id, "icon", iconOf(props, "git-compare"), DESIGN_TOKENS[tone].color, w - 30, 12, 18),
         },
       };
     }
@@ -272,8 +347,11 @@ function build(
       const ry = num(props, "ry", 50);
       return {
         geometry: { type: "ellipse", rx, ry },
-        style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 3 },
-        parts: { particle: part(id, "particle", { type: "ellipse", rx: 8, ry: 8 }, { fill: DESIGN_TOKENS[tone].color }, rx, 0) },
+        style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2.5 },
+        parts: {
+          nucleus: iconPart(id, "nucleus", iconOf(props, "circle-dot"), DESIGN_TOKENS[tone].color, -12, -12, 24),
+          particle: part(id, "particle", { type: "ellipse", rx: 8, ry: 8 }, { fill: DESIGN_TOKENS[tone].color }, rx, 0),
+        },
       };
     }
     case "progressTrack": {
@@ -281,10 +359,11 @@ function build(
       const total = Math.max(1, num(props, "total", 1));
       return {
         geometry: { type: "rect", w: 240, h: 14, radius: 7 },
-        style: { fill: "#1e293b" },
+        style: { fill: APP_THEME.line },
         parts: {
           fill: part(id, "fill", { type: "rect", w: Math.max(4, (240 * current) / total), h: 14, radius: 7 }, { fill: DESIGN_TOKENS[tone].color }),
-          label: part(id, "label", { type: "text", text: `${current}/${total}`, fontSize: 12 }, textStyle, 250, -2),
+          icon: iconPart(id, "icon", iconOf(props, "flag"), DESIGN_TOKENS[tone].color, 248, 0, 14),
+          label: part(id, "label", { type: "text", text: `${current}/${total}`, fontSize: 12 }, { fill: APP_THEME.inkSoft }, 268, -2),
         },
       };
     }
@@ -295,29 +374,46 @@ function build(
           type: "rect",
           w: Math.max(40, bounds.w + 16),
           h: Math.max(40, bounds.h + 16),
-          radius: 8,
+          radius: 12,
         },
-        style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 4, glow: 12 },
+        style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 3, glow: 12 },
+        parts: {
+          icon: iconPart(id, "icon", iconOf(props, "scan"), DESIGN_TOKENS[tone].color, -18, -18, 16),
+        },
       };
     }
     case "badge": {
+      const glyph = props["icon"];
+      if (isLucideIconName(glyph)) {
+        const radius = 20;
+        const size = 22;
+        return {
+          geometry: { type: "ellipse", rx: radius, ry: radius },
+          style: { fill: APP_THEME.raised, stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 },
+          parts: {
+            label: iconPart(id, "label", glyph, DESIGN_TOKENS[tone].color, -size / 2, -size / 2, size),
+          },
+        };
+      }
       const text = str(props, "text", "1");
       const radius = Math.max(12, Math.min(28, text.length * 5 + 8));
       return {
         geometry: { type: "ellipse", rx: radius, ry: radius },
-        style: { fill: DESIGN_TOKENS[tone].soft, stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 },
+        style: { fill: APP_THEME.raised, stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 },
         parts: {
-          label: part(id, "label", { type: "text", text, fontSize: radius, align: "center" }, textStyle, 0, -radius / 2),
+          label: part(id, "label", { type: "text", text, fontSize: radius, align: "center" }, { fill: DESIGN_TOKENS[tone].color }, 0, -radius / 2),
         },
       };
     }
     case "legend": {
       const items = itemsOf(props["items"]).slice(0, 8);
       const rowH = 26;
-      const width = Math.max(140, ...items.map((item) => item.label.length * 9 + 60));
-      const parts: Record<string, Entity> = {};
+      const width = Math.max(160, ...items.map((item) => item.label.length * 9 + 60));
+      const parts: Record<string, Entity> = {
+        icon: iconPart(id, "icon", iconOf(props, "palette"), DESIGN_TOKENS[tone].color, 12, 10, 16),
+      };
       items.forEach((item, index) => {
-        const y = 12 + index * rowH;
+        const y = 38 + index * rowH;
         parts[`item${index}`] = part(
           id,
           `item${index}`,
@@ -330,14 +426,14 @@ function build(
           id,
           `item${index}Label`,
           { type: "text", text: item.label, fontSize: 14 },
-          { fill: "#e2e8f0" },
+          { fill: APP_THEME.inkSoft },
           34,
           y - 2,
         );
       });
       return {
-        geometry: { type: "rect", w: width, h: 24 + items.length * rowH, radius: 8 },
-        style: { fill: "#0f172a", stroke: "#334155", strokeWidth: 1 },
+        geometry: { type: "rect", w: width, h: 50 + items.length * rowH, radius: 12 },
+        style: { fill: APP_THEME.raised, stroke: APP_THEME.line, strokeWidth: 1 },
         parts,
       };
     }
@@ -348,24 +444,29 @@ function build(
       const parts: Record<string, Entity> = {
         tickStart: part(id, "tickStart", { type: "line", from: { x: from.x - 6, y: from.y }, to: { x: from.x + 6, y: from.y } }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }),
         tickEnd: part(id, "tickEnd", { type: "line", from: { x: to.x - 6, y: to.y }, to: { x: to.x + 6, y: to.y } }, { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }),
-        label: part(id, "label", { type: "text", text: label, fontSize: 13 }, textStyle, (from.x + to.x) / 2 + 8, (from.y + to.y) / 2),
+        icon: iconPart(id, "icon", iconOf(props, "ruler"), DESIGN_TOKENS[tone].color, (from.x + to.x) / 2 + 8, (from.y + to.y) / 2 - 20, 14),
+        label: part(id, "label", { type: "text", text: label, fontSize: 13 }, { fill: APP_THEME.inkSoft }, (from.x + to.x) / 2 + 8, (from.y + to.y) / 2),
       };
       return { geometry: { type: "line", from, to }, style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 }, parts };
     }
     case "titleCard": {
       return {
-        geometry: { type: "rect", w: 480, h: 90, radius: 12 },
-        style: { fill: "#0f172a" },
+        geometry: { type: "rect", w: 520, h: 104, radius: 16 },
+        style: { fill: APP_THEME.raised, stroke: APP_THEME.line, strokeWidth: 1 },
         parts: {
-          title: part(id, "title", { type: "text", text: str(props, "title", "Lección"), fontSize: 30 }, textStyle, 20, 12),
-          subtitle: part(id, "subtitle", { type: "text", text: str(props, "subtitle"), fontSize: 16 }, { fill: "#cbd5e1" }, 20, 56),
+          ...chipParts(id, iconOf(props, "graduation-cap"), tone, 24, 30, 44, 24),
+          title: part(id, "title", { type: "text", text: str(props, "title", "Lección"), fontSize: 30 }, { fill: APP_THEME.ink }, 84, 16),
+          subtitle: part(id, "subtitle", { type: "text", text: str(props, "subtitle"), fontSize: 16 }, { fill: APP_THEME.inkSoft }, 84, 60),
+          rule: part(id, "rule", { type: "rect", w: 48, h: 3, radius: 1.5 }, { fill: DESIGN_TOKENS[tone].color }, 24, 88),
         },
       };
     }
     case "wavefront": {
       const count = Math.max(1, Math.min(12, num(props, "count", 4)));
       const spacing = num(props, "spacing", 24);
-      const parts: Record<string, Entity> = {};
+      const parts: Record<string, Entity> = {
+        icon: iconPart(id, "icon", iconOf(props, "audio-waveform"), DESIGN_TOKENS[tone].color, count * spacing + 8, 32, 16),
+      };
       for (let i = 0; i < count; i++) {
         parts[`front${i}`] = part(
           id,
@@ -374,12 +475,14 @@ function build(
           { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2, opacity: 1 - i / (count + 1) },
         );
       }
-      return { geometry: { type: "rect", w: count * spacing + 40, h: 80 }, style: {}, parts };
+      return { geometry: { type: "rect", w: count * spacing + 40, h: 80 }, style: { fill: "none", stroke: "none" }, parts };
     }
     case "fieldGrid": {
       const cols = Math.max(1, Math.min(12, num(props, "cols", 6)));
       const rows = Math.max(1, Math.min(12, num(props, "rows", 4)));
-      const parts: Record<string, Entity> = {};
+      const parts: Record<string, Entity> = {
+        icon: iconPart(id, "icon", iconOf(props, "grid-3x3"), DESIGN_TOKENS[tone].color, cols * 40 + 8, 4, 16),
+      };
       for (let c = 0; c < cols; c++) {
         for (let r = 0; r < rows; r++) {
           parts[`cell_${c}_${r}`] = part(
@@ -390,14 +493,22 @@ function build(
           );
         }
       }
-      return { geometry: { type: "rect", w: cols * 40, h: rows * 40 }, style: {}, parts };
+      return { geometry: { type: "rect", w: cols * 40, h: rows * 40 }, style: { fill: "none", stroke: "none" }, parts };
     }
     case "ellipse":
       return { geometry: { type: "ellipse", rx: num(props, "rx", w / 2), ry: num(props, "ry", h / 2) }, style: toneStyle };
     case "polyline": {
       const points = pointsOf(props["points"]);
-      const geometry: Geometry = { type: "polyline", points, closed: props["closed"] === true };
-      return { geometry, style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 } };
+      const closed = props["closed"] === true;
+      const geometry: Geometry = { type: "polyline", points, closed };
+      return {
+        geometry,
+        style: {
+          fill: closed ? DESIGN_TOKENS[tone].soft : "none",
+          stroke: DESIGN_TOKENS[tone].color,
+          strokeWidth: 2,
+        },
+      };
     }
     case "line":
     case "path": {
@@ -407,7 +518,7 @@ function build(
       const geometry: Geometry = d
         ? { type: "path", d }
         : { type: "path", d: `M ${from.x} ${from.y} L ${to.x} ${to.y}` };
-      return { geometry, style: { stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 } };
+      return { geometry, style: { fill: "none", stroke: DESIGN_TOKENS[tone].color, strokeWidth: 2 } };
     }
     case "text": {
       return {
@@ -415,14 +526,41 @@ function build(
         style: textStyle,
       };
     }
-    case "image":
-      return { geometry: { type: "image", url: str(props, "url") }, style: {} };
-    case "particle":
-      return { geometry: { type: "particle", count: num(props, "count", 100), spread: num(props, "spread", 40) }, style: { fill: DESIGN_TOKENS[tone].color } };
+    case "image": {
+      return {
+        geometry: { type: "rect", w: 200, h: 130, radius: 14 },
+        style: { fill: APP_THEME.surface, stroke: APP_THEME.line, strokeWidth: 1 },
+        parts: {
+          placeholder: iconPart(id, "placeholder", iconOf(props, "image"), APP_THEME.inkFaint, 76, 41, 48),
+          photo: part(id, "photo", { type: "image", url: str(props, "url") }, {}, 20, 15),
+        },
+      };
+    }
+    case "particle": {
+      return {
+        geometry: { type: "particle", count: num(props, "count", 100), spread: num(props, "spread", 40) },
+        style: { fill: DESIGN_TOKENS[tone].color },
+        parts: {
+          glyph: iconPart(id, "glyph", iconOf(props, "sparkles"), DESIGN_TOKENS[tone].color, -12, -12, 24),
+        },
+      };
+    }
     case "group":
-      return { geometry: { type: "rect", w: 1, h: 1 }, style: {} };
+      return { geometry: { type: "rect", w: 1, h: 1 }, style: { fill: "none", stroke: "none" } };
+    case "icon": {
+      const size = Math.max(12, Math.min(512, num(props, "size", 32)));
+      const requested = props["name"];
+      const glyph = isLucideIconName(requested) ? requested : "sparkles";
+      return {
+        geometry: { type: "rect", w: size, h: size },
+        style: { fill: "none", stroke: "none" },
+        parts: {
+          glyph: iconPart(id, "glyph", glyph, DESIGN_TOKENS[tone].color, 0, 0, size),
+        },
+      };
+    }
     default:
-      return { geometry: { type: "rect", w, h, radius: 8 }, style: toneStyle };
+      return { geometry: { type: "rect", w, h, radius: 12 }, style: toneStyle };
   }
 }
 
@@ -481,6 +619,9 @@ export class ComponentRegistry {
           break;
         case "tone":
           if (!DesignToneSchema.safeParse(value).success) problems.push(`${key} must be a design tone`);
+          break;
+        case "icon":
+          if (!isLucideIconName(value)) problems.push(`${key} must be a Lucide icon name`);
           break;
         case "enum":
           if (definition.values && !definition.values.includes(String(value))) {

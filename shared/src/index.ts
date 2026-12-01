@@ -1,6 +1,7 @@
 export * from "./brands.js";
 export * from "./geometry.js";
 export * from "./components.js";
+export * from "./lucide-icons.js";
 export * from "./catalog.js";
 export * from "./entity.js";
 export * from "./world.js";

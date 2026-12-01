@@ -2,6 +2,7 @@ import { Injectable, Optional } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
+  APP_THEME,
   DEFAULT_TRANSFORM,
   DESIGN_TOKENS,
   EntityPatchSchema,
@@ -414,7 +415,7 @@ export class ToolRegistry {
           kind: "text",
           layer: "default",
           transform: { ...DEFAULT_TRANSFORM, ...(asRecord(args.at) as object), anchorX: 0, anchorY: 0 },
-          style: { fill: DESIGN_TOKENS[tone as keyof typeof DESIGN_TOKENS]?.color ?? "#e2e8f0" },
+          style: { fill: DESIGN_TOKENS[tone as keyof typeof DESIGN_TOKENS]?.color ?? DESIGN_TOKENS.neutral.color },
           geometry: { type: "text", text: String(args.text ?? ""), fontSize: typeof args.fontSize === "number" ? args.fontSize : 20 },
         };
         this.push(ctx, { op: "entity.create", entity });
@@ -486,7 +487,7 @@ export class ToolRegistry {
       case "annotate.highlight": {
         requireEntity(ctx, String(args.id));
         const tone = typeof args.tone === "string" ? args.tone : "accent";
-        const color = DESIGN_TOKENS[tone as keyof typeof DESIGN_TOKENS]?.color ?? "#ffd166";
+        const color = DESIGN_TOKENS[tone as keyof typeof DESIGN_TOKENS]?.color ?? DESIGN_TOKENS.accent.color;
         const style: Record<string, unknown> = {
           tone,
           emphasis: typeof args.emphasis === "string" ? args.emphasis : "strong",
@@ -699,7 +700,7 @@ export class ToolRegistry {
           kind: "text",
           layer: "annotations",
           transform: { ...DEFAULT_TRANSFORM, ...(asRecord(args.at) as object), anchorX: 0, anchorY: 0 },
-          style: { fill: "#e2e8f0" },
+          style: { fill: APP_THEME.ink },
           geometry: { type: "text", text: String(args.text), fontSize: 16 },
           meta: { role: "label", label: typeof args.targetId === "string" ? args.targetId : undefined },
         };

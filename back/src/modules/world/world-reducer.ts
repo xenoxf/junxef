@@ -1,5 +1,6 @@
 import {
   DEFAULT_TRANSFORM,
+  DESIGN_TOKENS,
   TransformSchema,
   VisualStyleSchema,
   WorldSchema,
@@ -10,15 +11,9 @@ import {
   type WorldOp,
 } from "@junxef/shared";
 
-const TONE_COLORS: Record<string, string> = {
-  neutral: "#94a3b8",
-  primary: "#38bdf8",
-  accent: "#ffd166",
-  success: "#4ade80",
-  warning: "#fb923c",
-  danger: "#f87171",
-  info: "#a78bfa",
-};
+const TONE_COLORS: Record<string, string> = Object.fromEntries(
+  Object.entries(DESIGN_TOKENS).map(([tone, tokens]) => [tone, tokens.color]),
+);
 
 const STYLE_KEYS = [
   "fill",

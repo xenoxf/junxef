@@ -77,7 +77,7 @@ const proxyOf = (entity: Entity): Proxy => ({
   opacity: entity.style.opacity ?? 1,
 });
 
-function resolveColor(entity: Entity, fallback = "#e2e8f0"): string {
+function resolveColor(entity: Entity, fallback = DESIGN_TOKENS.neutral.color): string {
   if (entity.style.stroke) return entity.style.stroke;
   if (entity.style.tone) return DESIGN_TOKENS[entity.style.tone as DesignTone]?.color ?? fallback;
   return fallback;
@@ -92,7 +92,7 @@ function applyTransform(group: SVGGElement, proxy: Proxy): void {
 }
 
 function applyFilter(group: SVGGElement, entity: Entity): void {
-  const color = resolveColor(entity, "#38bdf8");
+  const color = resolveColor(entity, DESIGN_TOKENS.primary.color);
   const filters: string[] = [];
   const glow = entity.style.glow ?? (entity.style.emphasis === "strong" ? 8 : 0);
   if (glow > 0) filters.push(`drop-shadow(0 0 ${glow}px ${color})`);
@@ -196,6 +196,7 @@ function drawGeometry(entity: Entity): SVGElement[] {
       polyline.setAttribute("fill", geometry.closed ? fill : "none");
       polyline.setAttribute("stroke", stroke);
       polyline.setAttribute("stroke-width", String(width));
+      polyline.setAttribute("stroke-linecap", "round");
       polyline.setAttribute("stroke-linejoin", "round");
       nodes.push(polyline);
       break;
